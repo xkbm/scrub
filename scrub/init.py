@@ -455,12 +455,12 @@ def install_codex(root: Path) -> list[str]:
         hooks.get("PreToolUse"),
         {
             "matcher": "Bash|apply_patch",
-            "hooks": [{"type": "command", "command": "hook_cmd", "statusMessage": "Checking secrets with scrub"}],
+            "hooks": [{"type": "command", "command": hook_cmd, "statusMessage": "Checking secrets with scrub"}],
         },
     )
     hooks["UserPromptSubmit"] = _merge_hook_group(
         hooks.get("UserPromptSubmit"),
-        {"hooks": [{"type": "command", "command": "hook_cmd"}]},
+        {"hooks": [{"type": "command", "command": hook_cmd}]},
     )
     _write_json(hooks_path, data)
     return [".codex/hooks.json"]
