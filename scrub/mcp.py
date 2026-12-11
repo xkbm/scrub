@@ -27,6 +27,11 @@ _TOOLS = [
                 "text": {"type": "string", "description": "Raw text, log, or config to sanitize."},
                 "strict": {"type": "boolean", "default": False},
                 "entropy": {"type": "boolean", "default": False},
+                "allow": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Optional list of exact values to keep unredacted.",
+                },
                 "map_path": {
                     "type": "string",
                     "description": "Optional local path to load/save reversible placeholder map.",
@@ -44,6 +49,11 @@ _TOOLS = [
                 "path": {"type": "string", "description": "Path to local file to sanitize."},
                 "strict": {"type": "boolean", "default": False},
                 "entropy": {"type": "boolean", "default": False},
+                "allow": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Optional list of exact values to keep unredacted.",
+                },
                 "map_path": {
                     "type": "string",
                     "description": "Optional local path to load/save reversible placeholder map.",
@@ -73,12 +83,14 @@ def _handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
         existing: dict[str, str] | None = None
         if map_path_str and Path(map_path_str).is_file():
             existing = load_map(Path(map_path_str))
+        allow_list = tuple(str(x) for x in (args.get("allow") or ()))
         res = scrub_text(
             str(args["text"]),
             ScrubConfig(
                 strict=bool(args.get("strict", False)),
                 entropy=bool(args.get("entropy", False)),
                 existing_map=existing,
+                allow=allow_list,
             ),
         )
         if map_path_str and res.mapping:
@@ -107,6 +119,7 @@ def _handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
                 "text": raw,
                 "strict": args.get("strict", False),
                 "entropy": args.get("entropy", False),
+                "allow": args.get("allow", []),
                 "map_path": args.get("map_path"),
             },
         )
