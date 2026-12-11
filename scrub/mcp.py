@@ -3,16 +3,20 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 from pathlib import Path
 from typing import Any
 
-from .engine import ScrubConfig, load_map, restore_text, save_map, scrub_text
+from . import __version__
+from .broker import BrokerError, broker_address, broker_request
+from .config import ConfigError, build_scrub_config, load_settings
+from .engine import load_map, restore_text, save_map, scrub_text
 
 _SERVER_INFO = {
     "name": "scrub",
-    "version": "0.1.0",
+    "version": __version__,
 }
 
 _TOOLS = [
@@ -97,74 +101,239 @@ _TOOLS = [
             "required": ["text", "target_path", "map_path"],
         },
     },
+    {
+        "name": "scrub_profiles",
+        "description": "List approved broker profiles (names and descriptions only; never secret values).",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "scrub_run",
+        "description": (
+            "Run an approved broker profile. Secrets are injected into the child process and "
+            "stdout/stderr are redacted before they reach the model."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "profile": {"type": "string", "description": "Approved broker profile name."},
+                "args": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Optional arguments; the profile decides whether they are allowed.",
+                },
+            },
+            "required": ["profile"],
+        },
+    },
 ]
 
 
-def _handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
-    if name == "scrub_text":
-        map_path_str = args.get("map_path")
-        existing: dict[str, str] | None = None
-        if map_path_str and Path(map_path_str).is_file():
-            existing = load_map(Path(map_path_str))
-        allow_list = tuple(str(x) for x in (args.get("allow") or ()))
-        res = scrub_text(
-            str(args["text"]),
-            ScrubConfig(
-                strict=bool(args.get("strict", False)),
-                entropy=bool(args.get("entropy", False)),
-                existing_map=existing,
-                allow=allow_list,
-            ),
+def _settings() -> dict[str, Any]:
+    return load_settings(_workspace_root(), include_project=True)
+
+
+def _allow_restore_text() -> bool:
+    value = os.environ.get("SCRUB_MCP_ALLOW_RESTORE_TEXT", "").strip().lower()
+    return value in {"1", "true", "yes", "on"}
+
+
+def _workspace_root() -> Path:
+    raw = os.environ.get("SCRUB_WORKSPACE")
+    if raw and raw.strip():
+        return Path(raw).expanduser().resolve()
+    return Path.cwd().resolve()
+
+
+def _resolve_in_workspace(raw: str, label: str) -> Path:
+    root = _workspace_root()
+    candidate = Path(raw).expanduser()
+    if not candidate.is_absolute():
+        candidate = root / candidate
+    try:
+        resolved = candidate.resolve()
+    except OSError as exc:
+        raise ValueError(f"Invalid {label}: {raw}") from exc
+    if resolved != root and root not in resolved.parents:
+        raise ValueError(f"{label} must be inside the workspace: {root}")
+    return resolved
+
+
+def _optional_workspace_path(args: dict[str, Any], key: str) -> Path | None:
+    raw = args.get(key)
+    if raw is None or not str(raw).strip():
+        return None
+    return _resolve_in_workspace(str(raw), key)
+
+
+def _required_workspace_path(args: dict[str, Any], key: str) -> Path:
+    path = _optional_workspace_path(args, key)
+    if path is None:
+        raise ValueError(f"{key} is required")
+    return path
+
+
+def _error(message: str) -> dict[str, Any]:
+    return {"isError": True, "content": [{"type": "text", "text": message}]}
+
+
+def _broker_alive() -> bool:
+    try:
+        response = broker_request(broker_address(_workspace_root()), {"op": "ping"}, timeout=2)
+    except BrokerError:
+        return False
+    return bool(response.get("ok"))
+
+
+def _broker_scrub(text: str) -> dict[str, Any] | None:
+    """Redact through the broker, which knows the real vault values."""
+    try:
+        response = broker_request(
+            broker_address(_workspace_root()), {"op": "scrub", "text": text}, timeout=15
         )
-        if map_path_str and res.mapping:
-            save_map(Path(map_path_str), res.mapping)
-        payload = {
-            "sanitized_text": res.text,
-            "total_redactions": res.total_redactions,
-            "findings": [
+    except BrokerError:
+        return None
+    if not response.get("ok"):
+        return None
+    return {"text": str(response.get("text", "")), "redactions": int(response.get("redactions", 0))}
+
+
+def _tools() -> list[dict[str, Any]]:
+    try:
+        security = _settings()["security"]
+    except (ConfigError, OSError, ValueError):
+        security = {}
+    hidden: set[str] = set()
+    allow_map = bool(security.get("allow_map", True))
+    if not allow_map or not _allow_restore_text():
+        hidden.add("restore_text")
+    if not allow_map or not security.get("allow_restore_to_file", True):
+        hidden.add("restore_to_file")
+    return [tool for tool in _TOOLS if tool["name"] not in hidden]
+
+
+def _handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
+    try:
+        settings = _settings()
+    except (ConfigError, OSError, ValueError) as exc:
+        return _error(f"Invalid scrub configuration: {exc}")
+    security = settings["security"]
+    allow_map = bool(security.get("allow_map", True))
+
+    if name == "scrub_text":
+        if args.get("map_path") and not allow_map:
+            return _error(
+                "map_path is disabled in this project (security.allow_map = false). "
+                "Secrets stay in the encrypted vault and are restored only through broker profiles."
+            )
+        try:
+            map_path = _optional_workspace_path(args, "map_path")
+        except ValueError as exc:
+            return _error(str(exc))
+        existing: dict[str, str] | None = None
+        if map_path is not None and map_path.is_file():
+            existing = load_map(map_path)
+        allow_list = tuple(str(x) for x in (args.get("allow") or ()))
+        strict = args.get("strict") if "strict" in args else None
+        entropy = args.get("entropy") if "entropy" in args else None
+        raw_text = str(args["text"])
+
+        strict_mode = security.get("mode") == "strict"
+        broker_mode = security.get("sanitizer") == "broker"
+        broker_result = _broker_scrub(raw_text)
+        if broker_result is None and broker_mode and strict_mode:
+            return _error(
+                "The scrub broker is not running, so this output cannot be sanitized safely. "
+                "Start it with `scrub broker start` in a separate terminal. Nothing was returned."
+            )
+
+        if broker_result is not None:
+            # The broker removes exact vault values before generic rules and
+            # never returns a reversible mapping.
+            sanitized_text = broker_result["text"]
+            total = broker_result["redactions"]
+            findings = []
+        else:
+            res = scrub_text(
+                raw_text,
+                build_scrub_config(
+                    settings,
+                    strict=bool(strict) if strict is not None else None,
+                    entropy=bool(entropy) if entropy is not None else None,
+                    existing_map=existing,
+                    allow=allow_list,
+                ),
+            )
+            sanitized_text = res.text
+            total = res.total_redactions
+            findings = [
                 {"category": f.category, "placeholder": f.placeholder, "count": f.count}
                 for f in res.findings
-            ],
+            ]
+            if map_path is not None and res.mapping:
+                save_map(map_path, res.mapping)
+        payload = {
+            "sanitized_text": sanitized_text,
+            "total_redactions": total,
+            "findings": findings,
         }
         return {"content": [{"type": "text", "text": json.dumps(payload, indent=2, ensure_ascii=False)}]}
 
     if name == "scrub_file":
-        file_path = Path(str(args["path"]))
+        raw_path = str(args["path"])
+        if security.get("workspace_only", True):
+            try:
+                file_path = _resolve_in_workspace(raw_path, "path")
+            except ValueError as exc:
+                return _error(str(exc))
+        else:
+            file_path = Path(raw_path)
         if not file_path.is_file():
-            return {
-                "isError": True,
-                "content": [{"type": "text", "text": f"File not found: {file_path}"}],
-            }
+            return _error(f"File not found: {file_path}")
         raw = file_path.read_text(encoding="utf-8", errors="replace")
-        return _handle_tool_call(
-            "scrub_text",
-            {
-                "text": raw,
-                "strict": args.get("strict", False),
-                "entropy": args.get("entropy", False),
-                "allow": args.get("allow", []),
-                "map_path": args.get("map_path"),
-            },
-        )
+        forwarded: dict[str, Any] = {
+            "text": raw,
+            "allow": args.get("allow", []),
+            "map_path": args.get("map_path"),
+        }
+        if "strict" in args:
+            forwarded["strict"] = args["strict"]
+        if "entropy" in args:
+            forwarded["entropy"] = args["entropy"]
+        return _handle_tool_call("scrub_text", forwarded)
 
     if name == "restore_text":
-        map_path = Path(str(args["map_path"]))
+        if not _allow_restore_text():
+            return _error(
+                "restore_text is disabled by default because it returns secret values to the model. "
+                "Use restore_to_file, or set SCRUB_MCP_ALLOW_RESTORE_TEXT=1 to enable it."
+            )
+        if not allow_map:
+            return _error("Map-based restoration is disabled in this project (security.allow_map = false).")
+        try:
+            map_path = _required_workspace_path(args, "map_path")
+        except ValueError as exc:
+            return _error(str(exc))
         if not map_path.is_file():
-            return {
-                "isError": True,
-                "content": [{"type": "text", "text": f"Map file not found: {map_path}"}],
-            }
+            return _error(f"Map file not found: {map_path}")
         mapping = load_map(map_path)
         restored = restore_text(str(args["text"]), mapping)
         return {"content": [{"type": "text", "text": restored}]}
 
     if name == "restore_to_file":
-        map_path = Path(str(args["map_path"]))
+        if not security.get("allow_restore_to_file", True):
+            return _error(
+                "restore_to_file is disabled in this project (security.allow_restore_to_file = false). "
+                "Restored secrets would land in the workspace, so use a broker profile instead."
+            )
+        if not allow_map:
+            return _error("Map-based restoration is disabled in this project (security.allow_map = false).")
+        try:
+            map_path = _required_workspace_path(args, "map_path")
+            target_path = _required_workspace_path(args, "target_path")
+        except ValueError as exc:
+            return _error(str(exc))
         if not map_path.is_file():
-            return {
-                "isError": True,
-                "content": [{"type": "text", "text": f"Map file not found: {map_path}"}],
-            }
+            return _error(f"Map file not found: {map_path}")
         mapping = load_map(map_path)
         raw_text = str(args["text"])
         if raw_text and mapping:
@@ -173,7 +342,6 @@ def _handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
             restored, restored_count = pattern.subn(lambda m: mapping[m.group(0)], raw_text)
         else:
             restored, restored_count = raw_text, 0
-        target_path = Path(str(args["target_path"]))
         target_path.parent.mkdir(parents=True, exist_ok=True)
         target_path.write_text(restored, encoding="utf-8")
         payload = {
@@ -184,10 +352,48 @@ def _handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
         }
         return {"content": [{"type": "text", "text": json.dumps(payload, indent=2, ensure_ascii=False)}]}
 
-    return {
-        "isError": True,
-        "content": [{"type": "text", "text": f"Unknown tool: {name}"}],
-    }
+    if name == "scrub_profiles":
+        profiles = sorted(settings.get("broker", {}).get("profiles", {}))
+        descriptions = {
+            name: str(settings["broker"]["profiles"][name].get("description", ""))
+            for name in profiles
+        }
+        payload = {
+            "profiles": [{"name": name, "description": descriptions[name]} for name in profiles],
+            "broker_running": _broker_alive(),
+        }
+        return {"content": [{"type": "text", "text": json.dumps(payload, indent=2, ensure_ascii=False)}]}
+
+    if name == "scrub_run":
+        profile = str(args.get("profile", "")).strip()
+        if not profile:
+            return _error("profile is required")
+        extra = args.get("args", [])
+        if not isinstance(extra, list) or not all(isinstance(item, str) for item in extra):
+            return _error("args must be an array of strings")
+        try:
+            response = broker_request(
+                broker_address(_workspace_root()),
+                {"op": "run", "profile": profile, "args": extra},
+                timeout=float(settings.get("broker", {}).get("default_timeout", 300)) + 60,
+            )
+        except BrokerError as exc:
+            return _error(str(exc))
+        if not response.get("ok"):
+            return _error(str(response.get("error", "broker error")))
+        payload = {
+            "profile": profile,
+            "exit_code": response.get("exit_code"),
+            "stdout": response.get("stdout", ""),
+            "stderr": response.get("stderr", ""),
+            "redactions": response.get("redactions", 0),
+            "duration_ms": response.get("duration_ms"),
+        }
+        if response.get("warning"):
+            payload["warning"] = response["warning"]
+        return {"content": [{"type": "text", "text": json.dumps(payload, indent=2, ensure_ascii=False)}]}
+
+    return _error(f"Unknown tool: {name}")
 
 
 def handle_rpc_message(msg: dict[str, Any]) -> dict[str, Any] | None:
@@ -211,7 +417,7 @@ def handle_rpc_message(msg: dict[str, Any]) -> dict[str, Any] | None:
         return {"jsonrpc": "2.0", "id": msg_id, "result": {}}
 
     if method == "tools/list":
-        return {"jsonrpc": "2.0", "id": msg_id, "result": {"tools": _TOOLS}}
+        return {"jsonrpc": "2.0", "id": msg_id, "result": {"tools": _tools()}}
 
     if method == "tools/call":
         tool_name = str(params.get("name", ""))

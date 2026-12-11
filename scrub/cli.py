@@ -3,15 +3,41 @@
 from __future__ import annotations
 
 import argparse
+import copy
+import getpass
 import json
+import os
 import sys
 from pathlib import Path
 
 from . import __version__
-from .engine import ScrubConfig, load_allowlist, load_map, restore_text, save_map, scrub_text
-from .hooks import run_hook
-from .init import SUPPORTED_AGENTS, run_init
+from .broker import (
+    BrokerError,
+    profiles_client,
+    run_client,
+    sanitize_client,
+    serve_broker,
+    status_client,
+    stop_client,
+    vault_for_broker,
+)
+from .config import (
+    ConfigError,
+    DEFAULT_CONFIG,
+    apply_overrides,
+    build_scrub_config,
+    global_config_path,
+    load_settings,
+    project_config_path,
+    resolve_vault_path,
+    secure_overrides,
+    write_config,
+)
+from .crypto import VaultAuthError
+from .engine import load_allowlist, load_map, restore_text, save_map, scrub_text
+from .init import ensure_project_config, run_init
 from .mcp import serve_stdio
+from .vault import Vault, VaultError, ensure_outside_workspace, parse_dotenv, write_example
 
 _SKIP_DIRS = frozenset({".git", "__pycache__", ".venv", "venv", "node_modules", ".pytest_cache"})
 
@@ -74,20 +100,26 @@ def _run_scrub(args: argparse.Namespace) -> int:
         print(f"scrub error: file(s) not found: {', '.join(missing)}", file=sys.stderr)
         return 2
 
+    settings = load_settings(Path.cwd())
     existing: dict[str, str] | None = None
     map_path: Path | None = Path(args.map) if args.map else None
     if map_path is not None and map_path.is_file():
         existing = load_map(map_path)
 
-    allow_items = list(load_allowlist(Path(".scrubignore"))) + list(args.allow or [])
+    allow_items = (
+        list(load_allowlist(Path(".scrubignore")))
+        + [str(item) for item in settings["detection"].get("allow", [])]
+        + list(args.allow or [])
+    )
 
     res = scrub_text(
         raw,
-        ScrubConfig(
+        build_scrub_config(
+            settings,
             strict=args.strict,
             entropy=args.entropy,
-            existing_map=existing,
             allow=tuple(allow_items),
+            existing_map=existing,
         ),
     )
 
@@ -131,29 +163,201 @@ def _run_scrub(args: argparse.Namespace) -> int:
     return 0
 
 
-def _run_init(args: argparse.Namespace, force_uninstall: bool = False) -> int:
-    selected: list[str] = []
-    if args.all:
-        selected = list(SUPPORTED_AGENTS)
-    else:
-        for agent in SUPPORTED_AGENTS:
-            if getattr(args, agent, False):
-                selected.append(agent)
+def _passphrase(confirm: bool = False, *, allow_env: bool = False) -> str:
+    env = os.environ.get("SCRUB_VAULT_PASSPHRASE")
+    if env and allow_env:
+        return env
+    if not sys.stdin.isatty():
+        if env:
+            raise VaultError(
+                "SCRUB_VAULT_PASSPHRASE is ignored because vault.allow_env_passphrase is false. "
+                "Run this command in an interactive terminal."
+            )
+        raise VaultError("Run this command in an interactive terminal to enter the vault passphrase.")
+    value = getpass.getpass("Vault passphrase: ")
+    if confirm:
+        again = getpass.getpass("Confirm passphrase: ")
+        if value != again:
+            raise VaultError("Passphrases do not match")
+    return value
 
+
+def _run_config(args: argparse.Namespace) -> int:
+    root = Path(getattr(args, "path", ".")).resolve()
+    if args.config_action == "init":
+        target = global_config_path() if getattr(args, "global_config", False) else project_config_path(root)
+        written = write_config(target, force=bool(getattr(args, "force", False)))
+        print(f"[scrub] wrote config: {written}")
+        return 0
+    if args.config_action == "path":
+        print(f"global:  {global_config_path()}")
+        print(f"project: {project_config_path(root)}")
+        settings = load_settings(root)
+        print(f"vault:   {resolve_vault_path(settings, root)}")
+        return 0
+    if args.config_action == "show":
+        settings = load_settings(root)
+        print(json.dumps(settings, indent=2, ensure_ascii=False))
+        return 0
+    return 2
+
+
+def _vault_path(args: argparse.Namespace, root: Path) -> Path:
+    settings = load_settings(root, include_project=False)
+    return Path(args.path).expanduser().resolve() if getattr(args, "path", None) else resolve_vault_path(settings, root)
+
+
+def _load_vault_for_args(args: argparse.Namespace, root: Path) -> Vault:
+    settings = load_settings(root, include_project=False)
+    path = _vault_path(args, root)
+    if not getattr(args, "allow_inside", False):
+        ensure_outside_workspace(path, root)
+    allow_env = bool(settings["vault"].get("allow_env_passphrase", False))
+    return Vault.load(
+        path,
+        _passphrase(allow_env=allow_env),
+        scrypt_n=int(settings["vault"]["scrypt_n"]),
+        scrypt_r=int(settings["vault"]["scrypt_r"]),
+        scrypt_p=int(settings["vault"]["scrypt_p"]),
+    )
+
+
+def _run_vault(args: argparse.Namespace) -> int:
+    root = Path(getattr(args, "cwd", ".")).resolve()
+    if args.vault_action == "path":
+        settings = load_settings(root, include_project=False)
+        path = _vault_path(args, root)
+        print(path)
+        print("outside workspace" if not _is_inside(path, root) else "WARNING: inside workspace")
+        return 0
+
+    settings = load_settings(root, include_project=False)
+    path = _vault_path(args, root)
+    if not getattr(args, "allow_inside", False):
+        ensure_outside_workspace(path, root)
+
+    if args.vault_action == "init":
+        allow_env = bool(settings["vault"].get("allow_env_passphrase", False))
+        vault = Vault.create(
+            path,
+            _passphrase(confirm=True, allow_env=allow_env),
+            force=bool(getattr(args, "force", False)),
+            scrypt_n=int(settings["vault"]["scrypt_n"]),
+            scrypt_r=int(settings["vault"]["scrypt_r"]),
+            scrypt_p=int(settings["vault"]["scrypt_p"]),
+        )
+        print(f"[scrub] vault created: {vault.path}")
+        print("[scrub] Add secrets with `scrub vault set NAME`; never commit the vault file.")
+        return 0
+
+    vault = _load_vault_for_args(args, root)
+    if args.vault_action == "set":
+        name = args.name
+        if getattr(args, "stdin", False):
+            value = sys.stdin.readline().rstrip("\r\n")
+        else:
+            if not sys.stdin.isatty():
+                raise VaultError("Use --stdin or run interactively to enter a secret value.")
+            value = getpass.getpass(f"Value for {name}: ")
+        vault.set(name, value)
+        print(f"[scrub] stored secret: {name}")
+        return 0
+    if args.vault_action == "list":
+        names = vault.names
+        print(f"vault: {vault.path}")
+        print(f"secrets: {len(names)}")
+        for name in names:
+            print(name)
+        return 0
+    if args.vault_action == "remove":
+        removed = vault.remove(args.name)
+        print(f"[scrub] removed: {args.name}" if removed else f"[scrub] not found: {args.name}")
+        return 0 if removed else 1
+    if args.vault_action == "rotate":
+        allow_env = bool(settings["vault"].get("allow_env_passphrase", False))
+        vault.rotate(_passphrase(confirm=True, allow_env=allow_env))
+        print("[scrub] vault passphrase rotated")
+        return 0
+    if args.vault_action == "import":
+        source = Path(args.file)
+        example = Path(args.to_example).expanduser().resolve() if args.to_example else None
+        imported = vault.import_env(source, to_example=example)
+        print(f"[scrub] imported {len(imported)} secret name(s) from {source}")
+        if example is not None:
+            print(f"[scrub] wrote placeholder example: {example}")
+        return 0
+    return 2
+
+
+def _is_inside(path: Path, root: Path) -> bool:
+    try:
+        resolved = path.resolve()
+        base = root.resolve()
+    except OSError:
+        return False
+    return resolved == base or base in resolved.parents
+
+
+def _run_broker(args: argparse.Namespace) -> int:
+    workspace = Path(getattr(args, "workspace", ".")).resolve()
+    if args.broker_action == "start":
+        global_settings = load_settings(workspace, include_project=False)
+        project_settings = load_settings(workspace, include_project=True)
+        settings = copy.deepcopy(project_settings)
+        settings["broker"]["profiles"] = copy.deepcopy(global_settings["broker"].get("profiles", {}))
+        settings["broker"]["default_timeout"] = global_settings["broker"].get(
+            "default_timeout", settings["broker"].get("default_timeout", 300)
+        )
+        allow_env = bool(global_settings["vault"].get("allow_env_passphrase", False))
+        vault = vault_for_broker(global_settings, workspace, _passphrase(allow_env=allow_env))
+        serve_broker(settings, vault, workspace)
+        return 0
+    settings = load_settings(workspace, include_project=True)
+    if args.broker_action == "status":
+        return status_client(settings, workspace)
+    if args.broker_action == "stop":
+        return stop_client(settings, workspace)
+    if args.broker_action == "profiles":
+        return profiles_client(settings, workspace)
+    return 2
+
+
+def _run_run(args: argparse.Namespace) -> int:
+    workspace = Path.cwd().resolve()
+    settings = load_settings(workspace, include_project=True)
+    extra = list(args.args or [])
+    if extra and extra[0] == "--":
+        extra = extra[1:]
+    return run_client(settings, workspace, args.profile, extra)
+
+
+def _run_sanitize() -> int:
+    settings = load_settings(Path.cwd(), include_project=True)
+    return sanitize_client(settings, Path.cwd().resolve())
+
+
+def _run_init(args: argparse.Namespace, force_uninstall: bool = False) -> int:
     uninstall = force_uninstall or getattr(args, "uninstall", False)
     root = Path(args.path).resolve()
-    results = run_init(selected, root=root, uninstall=uninstall)
-
-    verb = "Removed" if uninstall else "Configured"
-    any_changed = False
-    for agent, files in results.items():
+    if uninstall:
+        files = run_init(root, uninstall=True)
         if files:
-            any_changed = True
-            print(f"[scrub] {verb} {agent}: {', '.join(files)}")
-    if not any_changed:
-        print("[scrub] Nothing to remove." if uninstall else "[scrub] No changes made.")
-    elif not uninstall and "codex" in results and results["codex"]:
-        print("[scrub] Note: run `/hooks` inside Codex CLI once to trust the new project hooks.")
+            print(f"[scrub] Removed opencode: {', '.join(files)}")
+        else:
+            print("[scrub] Nothing to remove.")
+        print("[scrub] Project config and vault were left untouched.")
+        return 0
+
+    secure = bool(getattr(args, "secure", False))
+    config_path = ensure_project_config(root, secure=secure)
+    settings = load_settings(root)
+    files = run_init(root, settings=settings)
+    print(f"[scrub] Configured opencode: {', '.join(files)}")
+    if config_path.is_file():
+        print(f"[scrub] Config: {config_path.relative_to(root)}")
+    if secure:
+        print("[scrub] Secure mode enabled: the guard asks the broker to sanitize outputs.")
+        print("[scrub] Next: `scrub vault init`, `scrub vault import .env`, then `scrub broker start`.")
     return 0
 
 
@@ -163,17 +367,22 @@ def build_parser() -> argparse.ArgumentParser:
         description="AI-ready reversible secret & PII sanitizer for logs, configs, and code.",
         epilog=(
             "Subcommands:\n"
-            "  scrub init [--opencode|--claude|--cursor|--codex|--all]  Install MCP + automatic guards\n"
-            "  scrub uninstall [...]                                    Remove scrub integration cleanly\n"
-            "  scrub restore -m MAP [files...]                          Restore placeholders in AI output\n"
-            "  scrub mcp                                                Start the built-in MCP stdio server"
+            "  scrub init [--secure] [--path DIR]      Install the MCP server + OpenCode guard\n"
+            "  scrub uninstall [--opencode]            Remove the OpenCode integration cleanly\n"
+            "  scrub config init|show|path             Manage user/project customization\n"
+            "  scrub vault init|set|list|remove|...    Manage the encrypted secret vault\n"
+            "  scrub broker start|status|stop|profiles Start or inspect the secret broker\n"
+            "  scrub run PROFILE [args...]             Run an approved broker profile\n"
+            "  scrub sanitize                          Sanitize stdin through the broker\n"
+            "  scrub restore -m MAP [files...]         Restore placeholders in AI output\n"
+            "  scrub mcp                               Start the built-in MCP stdio server"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("-V", "--version", action="version", version=f"%(prog)s {__version__}")
     parser.add_argument("-m", "--map", default=None, help="Load/save reversible placeholder map JSON.")
-    parser.add_argument("-s", "--strict", action="store_true", help="Also redact loopback/zero IPs.")
-    parser.add_argument("-e", "--entropy", action="store_true", help="Also redact high-entropy tokens.")
+    parser.add_argument("-s", "--strict", action="store_true", default=None, help="Also redact loopback/zero IPs.")
+    parser.add_argument("-e", "--entropy", action="store_true", default=None, help="Also redact high-entropy tokens.")
     parser.add_argument(
         "-a",
         "--allow",
@@ -207,38 +416,131 @@ def _build_restore_parser() -> argparse.ArgumentParser:
 def _build_mcp_parser() -> argparse.ArgumentParser:
     return argparse.ArgumentParser(
         prog="scrub mcp",
-        description="Start the built-in zero-dependency MCP stdio server for OpenCode/Claude/Cursor.",
+        description="Start the built-in zero-dependency MCP stdio server.",
     )
 
 
 def _build_init_parser(prog: str = "scrub init", include_uninstall_flag: bool = True) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog=prog,
-        description="Install or uninstall scrub MCP + automatic secret guards for AI coding agents.",
+        description="Install or uninstall the scrub MCP server and automatic secret guard for OpenCode.",
     )
-    parser.add_argument("--opencode", action="store_true", help="Target OpenCode (opencode.json + V2 plugin).")
-    parser.add_argument("--claude", action="store_true", help="Target Claude Code (.mcp.json + .claude/settings.json).")
-    parser.add_argument("--cursor", action="store_true", help="Target Cursor (.cursor/mcp.json + .cursor/hooks.json).")
-    parser.add_argument("--codex", action="store_true", help="Target Codex CLI (.codex/hooks.json).")
-    parser.add_argument("--all", action="store_true", help="Target all supported agents.")
+    parser.add_argument(
+        "--opencode",
+        action="store_true",
+        help="Target OpenCode (default; kept for compatibility).",
+    )
+    parser.add_argument(
+        "--secure",
+        action="store_true",
+        help="Enable broker-backed sanitization, no plaintext map, and restore_to_file disabled.",
+    )
     parser.add_argument("--path", default=".", help="Project root directory (default: current directory).")
     if include_uninstall_flag:
-        parser.add_argument("--uninstall", action="store_true", help="Remove scrub configuration from target agents.")
+        parser.add_argument("--uninstall", action="store_true", help="Remove the OpenCode integration.")
     return parser
 
 
-def _build_hook_parser() -> argparse.ArgumentParser:
+def _build_config_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="scrub config", description="Manage scrub customization.")
+    sub = parser.add_subparsers(dest="config_action", required=True)
+    init = sub.add_parser("init", help="Write a complete default config file.")
+    init.add_argument("--path", default=".", help="Project root (default: current directory).")
+    init.add_argument("--global", dest="global_config", action="store_true", help="Write the global config.")
+    init.add_argument("--force", action="store_true", help="Overwrite an existing config.")
+    init.set_defaults(func=_run_config)
+    show = sub.add_parser("show", help="Print the effective merged config.")
+    show.add_argument("--path", default=".", help="Project root (default: current directory).")
+    show.set_defaults(func=_run_config)
+    path = sub.add_parser("path", help="Print config and vault paths.")
+    path.add_argument("--path", default=".", help="Project root (default: current directory).")
+    path.set_defaults(func=_run_config)
+    return parser
+
+
+def _build_vault_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="scrub vault", description="Manage the encrypted secret vault.")
+    sub = parser.add_subparsers(dest="vault_action", required=True)
+    init = sub.add_parser("init", help="Create an encrypted vault.")
+    init.add_argument("--path", default=None, help="Vault file path (default: global config/data dir).")
+    init.add_argument("--force", action="store_true", help="Overwrite an existing vault.")
+    init.add_argument("--allow-inside", action="store_true", help="Allow the vault inside the project.")
+    init.set_defaults(func=_run_vault)
+    set_cmd = sub.add_parser("set", help="Store a secret value (hidden prompt).")
+    set_cmd.add_argument("name")
+    set_cmd.add_argument("--stdin", action="store_true", help="Read the value from stdin.")
+    set_cmd.add_argument("--path", default=None)
+    set_cmd.add_argument("--allow-inside", action="store_true")
+    set_cmd.set_defaults(func=_run_vault)
+    list_cmd = sub.add_parser("list", help="List secret names only.")
+    list_cmd.add_argument("--path", default=None)
+    list_cmd.add_argument("--allow-inside", action="store_true")
+    list_cmd.set_defaults(func=_run_vault)
+    remove = sub.add_parser("remove", help="Remove a secret by name.")
+    remove.add_argument("name")
+    remove.add_argument("--path", default=None)
+    remove.add_argument("--allow-inside", action="store_true")
+    remove.set_defaults(func=_run_vault)
+    rotate = sub.add_parser("rotate", help="Re-encrypt the vault with a new passphrase.")
+    rotate.add_argument("--path", default=None)
+    rotate.add_argument("--allow-inside", action="store_true")
+    rotate.set_defaults(func=_run_vault)
+    import_cmd = sub.add_parser("import", help="Import KEY=VALUE pairs from a dotenv file.")
+    import_cmd.add_argument("file")
+    import_cmd.add_argument("--to-example", default=None, help="Write a placeholder .env.example.")
+    import_cmd.add_argument("--path", default=None)
+    import_cmd.add_argument("--allow-inside", action="store_true")
+    import_cmd.set_defaults(func=_run_vault)
+    path = sub.add_parser("path", help="Print the vault path.")
+    path.add_argument("--path", default=None)
+    path.set_defaults(func=_run_vault)
+    return parser
+
+
+def _build_broker_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="scrub broker", description="Run or inspect the local secret broker.")
+    sub = parser.add_subparsers(dest="broker_action", required=True)
+    start = sub.add_parser("start", help="Start the broker in the foreground.")
+    start.add_argument("--workspace", default=".", help="Project root (default: current directory).")
+    start.set_defaults(func=_run_broker)
+    for action, func in (("status", _run_broker), ("stop", _run_broker), ("profiles", _run_broker)):
+        cmd = sub.add_parser(action)
+        cmd.add_argument("--workspace", default=".")
+        cmd.set_defaults(func=func)
+    return parser
+
+
+def _build_run_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="scrub run", description="Run an approved broker profile.")
+    parser.add_argument("profile")
+    parser.add_argument("args", nargs=argparse.REMAINDER)
+    parser.set_defaults(func=_run_run)
+    return parser
+
+
+def _build_sanitize_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="scrub hook",
-        description="Internal hook handler invoked by AI coding agents.",
+        prog="scrub sanitize",
+        description="Sanitize stdin through the broker. Fails closed if the broker is unavailable.",
     )
-    parser.add_argument("agent", choices=["claude", "cursor", "codex"], help="Agent format.")
+    parser.set_defaults(func=lambda _args: _run_sanitize())
     return parser
 
 
-def main(argv: list[str] | None = None) -> int:
+def _main(argv: list[str] | None = None) -> int:
     args_list = list(sys.argv[1:] if argv is None else argv)
 
+    if args_list and args_list[0] in {"config", "vault", "broker", "run", "sanitize"}:
+        sub = args_list[0]
+        parsers = {
+            "config": _build_config_parser,
+            "vault": _build_vault_parser,
+            "broker": _build_broker_parser,
+            "run": _build_run_parser,
+            "sanitize": _build_sanitize_parser,
+        }
+        args = parsers[sub]().parse_args(args_list[1:])
+        return int(args.func(args))
     if args_list and args_list[0] == "restore":
         args = _build_restore_parser().parse_args(args_list[1:])
         return _run_restore(args)
@@ -251,12 +553,20 @@ def main(argv: list[str] | None = None) -> int:
     if args_list and args_list[0] == "uninstall":
         args = _build_init_parser("scrub uninstall", include_uninstall_flag=False).parse_args(args_list[1:])
         return _run_init(args, force_uninstall=True)
-    if args_list and args_list[0] == "hook":
-        args = _build_hook_parser().parse_args(args_list[1:])
-        return run_hook(args.agent)
 
     args = build_parser().parse_args(args_list)
     return _run_scrub(args)
+
+
+def main(argv: list[str] | None = None) -> int:
+    try:
+        return _main(argv)
+    except (ConfigError, VaultError, VaultAuthError) as exc:
+        print(f"scrub error: {exc}", file=sys.stderr)
+        return 2
+    except BrokerError as exc:
+        print(f"scrub error: {exc}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":
