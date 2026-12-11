@@ -216,3 +216,48 @@ def _build_init_parser(prog: str = "scrub init", include_uninstall_flag: bool = 
         prog=prog,
         description="Install or uninstall scrub MCP + automatic secrub guards in AI coding agents.",
     )
+    parser.add_argument("--opencode", action="store_true", help="Target OpenCode (opencode.json + V2 plugin).")
+    parser.add_argument("--claude", action="store_true", help="Target Claude Code (.mcp.json + .claude/settings.json).")
+    parser.add_argument("--cursor", action="store_true", help="Target Cursor (.cursor/mcp.json + .cursor/hooks.json).")
+    parser.add_argument("--codex", action="store_true", help="Target Codex CLI (.codex/hooks.json).")
+    parser.add_argument("--all", action="store_true", help="Target all supported agents.")
+    parser.add_argument("--path", default=".", help="Project root directory (default: current directory).")
+    if include_uninstall_flag:
+        parser.add_argument("--uninstall", action="store_true", help="Remove scrub configuration from target agents.")
+    return parser
+
+
+def _build_hook_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="scrub hook",
+        description="Internal hook handler invoked by AI coding agents.",
+    )
+    parser.add_argument("agent", choices=["claude", "cursor", "codex"], help="Agent format.")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args_list = list(sys.argv[1:] if argv is None else argv)
+
+    if args_list and args_list[0] == "restore":
+        args = _build_restore_parser().parse_args(args_list[1:])
+        return _run_restore(args)
+    if args_list and args_list[0] == "mcp":
+        _build_mcp_parser().parse_args(args_list[1:])
+        return serve_stdio()
+    if args_list and args_list[0] == "init":
+        args = _build_init_parser,"scrub init", include_uninstall_flag=True).parse_args(args_list[1:])
+        return _run_init(args, force_uninstall=False)
+    if args_list and args_list[0] == "uninstall":
+        args = _build_init_parser,"scrub uninstall", include_uninstall_flag=False).parse_args(args_list[1:])
+        return _run_init(args, force_uninstall=True)
+    if args_list and args_list[0] == "hook":
+        args = _build_hook_parser,"scrub hook").parse_args(args_list[1:])
+        return run_hook(args.agent)
+
+    args = build_parser().parse_args(args_list)
+    return _run_scrub(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
