@@ -9,6 +9,8 @@ from pathlib import Path
 
 from . import __version__
 from .engine import ScrubConfig, load_allowlist, load_map, restore_text, save_map, scrub_text
+from .hooks import run_hook
+from .init import SUPPORTED_AGENTS, run_init
 from .mcp import serve_stdio
 
 _SKIP_DIRS = frozenset({".git", "__pycache__", ".venv", "venv", "node_modules", ".pytest_cache"})
@@ -129,14 +131,42 @@ def _run_scrub(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_init(args: argparse.Namespace, force_uninstall: bool = False) -> int:
+    selected: list[str] = []
+    if args.all:
+        selected = list(SUPPORTED_AGENTS)
+    else:
+        for agent in SUPPORTED_AGENTS:
+            if getattr(args, agent, False):
+                selected.append(agent)
+
+    uninstall = force_uninstall or getattr(args, "uninstall", False)
+    root = Path(args.path).resolve()
+    results = run_init(selected, root=root, uninstall=uninstall)
+
+    verb = "Removed" if uninstall else "Configured"
+    any_changed = False
+    for agent, files in results.items():
+        if files:
+            any_changed = True
+            print(f"[scrub] {verb} {agent}: {', '.join(files)}")
+    if not any_changed:
+        print("[scrub] Nothing to remove." if uninstall else "[scrub] No changes made.")
+    elif not uninstall and "codex" in results and results["codex"]:
+        print("[scrub] Note: run `/hooks` inside Codex CLI once to trust the new project hooks.")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="scrub",
-       description="AI-ready reversible secret & PII sanitizer for logs, configs, and code.",
+        description="AI-ready reversible secret & PII sanitizer for logs, configs, and code.",
         epilog=(
             "Subcommands:\n"
-            "  scrub restore -m MAP [files...]   Restore placeholders in AI output\n"
-            "  scrub mcp                         Start the built-in MCP stdio server"
+            "  scrub init [--opencode|--claude|--cursor|--codex|--all]  Install MCP + automatic guards\n"
+            "  scrub uninstall [...]                                    Remove scrub integration cleanly\n"
+            "  scrub restore -m MAP [files...]                          Restore placeholders in AI output\n"
+            "  scrub mcp                                                Start the built-in MCP stdio server"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -151,7 +181,13 @@ def build_parser() -> argparse.ArgumentParser:
         default=[],
         help="Value or glob pattern to keep unredacted (repeatable; also loads .scrubignore).",
     )
-    parser.add_argument("-f", "--format", choices=["text", "json", "md"], default="text", help="Output format (default: text).")
+    parser.add_argument(
+        "-f",
+        "--format",
+        choices=["text", "json", "md"],
+        default="text",
+        help="Output format (default: text).",
+    )
     parser.add_argument("-c", "--check", action="store_true", help="Exit 1 if any secret/PII is found.")
     parser.add_argument("-q", "--quiet", action="store_true", help="Suppress stderr summary.")
     parser.add_argument("files", nargs="*", help="Files or directories to sanitize (defaults to stdin).")
@@ -175,19 +211,8 @@ def _build_mcp_parser() -> argparse.ArgumentParser:
     )
 
 
-def main(argv: list[str] | None = None) -> int:
-    args_list = list(sys.argv[1:] if argv is None else argv)
-
-    if args_list and args_list[0] == "restore":
-        args = _build_restore_parser().parse_args(args_list[1:])
-        return _run_restore(args)
-    if args_list and args_list[0] == "mcp":
-        _build_mcp_parser().parse_args(args_list[1:])
-        return serve_stdio()
-
-    args = build_parser().parse_args(args_list)
-    return _run_scrub(args)
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+def _build_init_parser(prog: str = "scrub init", include_uninstall_flag: bool = True) -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog=prog,
+        description="Install or uninstall scrub MCP + automatic secret guards in AI coding agents.",
+    )
