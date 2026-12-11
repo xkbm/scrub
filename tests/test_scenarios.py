@@ -31,7 +31,6 @@ class TestScenarios(unittest.TestCase):
         self.assertEqual(restore_text(res.text, res.mapping), payload)
 
     def test_cross_platform_crlf_and_mixed_windows_posix_paths(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
         win_and_unix = (
             "Traceback (most recent call last):\r\n"
             '  File "C:\\Users\\Carlos\\AppData\\Local\\app.py", line 12\r\n'
