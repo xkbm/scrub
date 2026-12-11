@@ -214,5 +214,5 @@ def _build_mcp_parser() -> argparse.ArgumentParser:
 def _build_init_parser(prog: str = "scrub init", include_uninstall_flag: bool = True) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog=prog,
-        description="Install or uninstall scrub MCP + automatic secret guards in AI coding agents.",
+        description="Install or uninstall scrub MCP + automatic secrub guards in AI coding agents.",
     )
