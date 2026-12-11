@@ -54,10 +54,7 @@ function isSensitiveCommand(raw: unknown): boolean {
 
 function scrubString(text: string): string {
   if (!text) return text
-  const candidates: Array<[string, string[]]> = [
-    ["scrub", ["-m", ".scrub-map.json", "-q"]],
-    ["python3", ["-m", "scrub", "-m", ".scrub-map.json", "-q"]],
-  ]
+  const candidates: Array<[string, string[]]> = __SCRUB_CANDIDATES__
   for (const [cmd, args] of candidates) {
     try {
       return execFileSync(cmd, args, { input: text, encoding: "utf8", timeout: 5000 })
@@ -119,6 +116,26 @@ export default Plugin.define({
   },
 })
 """
+
+
+def _build_opencode_plugin_ts() -> str:
+    candidates: list[list[Any]] = []
+    scrub_bin = shutil.which("scrub")
+    if scrub_bin:
+        candidates.append([scrub_bin, ["-m", ".scrub-map.json", "-q"]])
+    if sys.executable:
+        candidates.append([sys.executable, ["-m", "scrub", "-m", ".scrub-map.json", "-q"]])
+    for fallback_cmd, fallback_args in (
+        ("scrub", ["-m", ".scrub-map.json", "-q"]),
+        ("python3", ["-m", "scrub", "-m", ".scrub-map.json", "-q"]),
+        ("python", ["-m", "scrub", "-m", ".scrub-map.json", "-q"]),
+    ):
+        if fallback_cmd != scrub_bin:
+            candidates.append([fallback_cmd, fallback_args])
+    return _OPENCODE_PLUGIN_TS.replace(
+        "__SCRUB_CANDIDATES__",
+        json.dumps(candidates, ensure_ascii=False),
+    )
 
 
 def _scrub_cmd_parts() -> list[str]:
@@ -231,7 +248,7 @@ def install_opencode(root: Path) -> list[str]:
 
     plugin_file = root / ".opencode" / "plugins" / "scrub-guard" / "index.ts"
     plugin_file.parent.mkdir(parents=True, exist_ok=True)
-    plugin_file.write_text(_OPENCODE_PLUGIN_TS, encoding="utf-8")
+    plugin_file.write_text(_build_opencode_plugin_ts(), encoding="utf-8")
     changed.append(str(plugin_file.relative_to(root)))
     return changed
 
