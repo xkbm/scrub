@@ -127,6 +127,7 @@ class TestScenarios(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 check=False,
+                env={**os.environ, "SCRUB_WORKSPACE": str(tmp_path)},
             )
             self.assertEqual(mcp_proc.returncode, 0, mcp_proc.stderr)
             self.assertNotIn("glpat-AbCdEfGhIjKlMnOpQrSt12", mcp_proc.stdout)

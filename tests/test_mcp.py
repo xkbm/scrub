@@ -2,9 +2,11 @@
 
 import io
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from scrub.mcp import serve_stdio
 
@@ -60,7 +62,12 @@ class TestMCPServer(unittest.TestCase):
             stdin_buf = io.StringIO("\n".join(json.dumps(r) for r in requests) + "\n")
             stdout_buf = io.StringIO()
 
-            code = serve_stdio(stdin=stdin_buf, stdout=stdout_buf)
+            with patch.dict(
+                os.environ,
+                {"SCRUB_WORKSPACE": tmp, "SCRUB_MCP_ALLOW_RESTORE_TEXT": "1"},
+                clear=False,
+            ):
+                code = serve_stdio(stdin=stdin_buf, stdout=stdout_buf)
             self.assertEqual(code, 0)
 
             responses = [json.loads(line) for line in stdout_buf.getvalue().splitlines() if line.strip()]
@@ -68,7 +75,10 @@ class TestMCPServer(unittest.TestCase):
             self.assertEqual(responses[0]["result"]["serverInfo"]["name"], "scrub")
 
             tool_names = {t["name"] for t in responses[1]["result"]["tools"]}
-            self.assertEqual(tool_names, {"scrub_text", "scrub_file", "restore_text", "restore_to_file"})
+            self.assertEqual(
+                tool_names,
+                {"scrub_text", "scrub_file", "restore_text", "restore_to_file", "scrub_profiles", "scrub_run"},
+            )
 
             scrub_payload = json.loads(responses[2]["result"]["content"][0]["text"])
             self.assertEqual(scrub_payload["total_redactions"], 2)
@@ -120,7 +130,8 @@ class TestMCPServer(unittest.TestCase):
             stdin_buf = io.StringIO("\n".join(json.dumps(r) for r in requests) + "\n")
             stdout_buf = io.StringIO()
 
-            code = serve_stdio(stdin=stdin_buf, stdout=stdout_buf)
+            with patch.dict(os.environ, {"SCRUB_WORKSPACE": tmp}, clear=False):
+                code = serve_stdio(stdin=stdin_buf, stdout=stdout_buf)
             self.assertEqual(code, 0)
 
             responses = [json.loads(line) for line in stdout_buf.getvalue().splitlines() if line.strip()]
@@ -135,13 +146,85 @@ class TestMCPServer(unittest.TestCase):
             restore_payload = json.loads(responses[1]["result"]["content"][0]["text"])
             self.assertEqual(restore_payload["status"], "written")
             self.assertEqual(restore_payload["placeholders_restored"], 2)
-            self.assertEqual(restore_payload["target_path"], str(target_env))
+            self.assertEqual(restore_payload["target_path"], str(target_env.resolve()))
 
             # Verify the file on disk has the exact restored secrets.
             self.assertEqual(
                 target_env.read_text(encoding="utf-8"),
                 f"API_KEY={api_secret}\nDATABASE_URL={db_secret}\nPOOL_SIZE=10\n",
             )
+
+
+    def test_restore_text_disabled_and_paths_confined_by_default(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as outside:
+            inside_map = str(Path(tmp) / "map.json")
+            outside_map = str(Path(outside) / "map.json")
+            outside_target = str(Path(outside) / "out.env")
+            requests = [
+                {"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+                {
+                    "jsonrpc": "2.0",
+                    "id": 2,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "restore_text",
+                        "arguments": {"text": "<EMAIL_1>", "map_path": inside_map},
+                    },
+                },
+                {
+                    "jsonrpc": "2.0",
+                    "id": 3,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "restore_to_file",
+                        "arguments": {
+                            "text": "<EMAIL_1>",
+                            "target_path": outside_target,
+                            "map_path": inside_map,
+                        },
+                    },
+                },
+                {
+                    "jsonrpc": "2.0",
+                    "id": 4,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "scrub_text",
+                        "arguments": {"text": "email=alice@acme.com", "map_path": outside_map},
+                    },
+                },
+            ]
+            stdin_buf = io.StringIO("\n".join(json.dumps(r) for r in requests) + "\n")
+            stdout_buf = io.StringIO()
+            with patch.dict(
+                os.environ,
+                {"SCRUB_WORKSPACE": tmp, "SCRUB_MCP_ALLOW_RESTORE_TEXT": ""},
+                clear=False,
+            ):
+                code = serve_stdio(stdin=stdin_buf, stdout=stdout_buf)
+            self.assertEqual(code, 0)
+
+            responses = [json.loads(line) for line in stdout_buf.getvalue().splitlines() if line.strip()]
+            self.assertEqual(len(responses), 4)
+
+            tool_names = {t["name"] for t in responses[0]["result"]["tools"]}
+            self.assertNotIn("restore_text", tool_names)
+            self.assertEqual(
+                tool_names,
+                {"scrub_text", "scrub_file", "restore_to_file", "scrub_profiles", "scrub_run"},
+            )
+
+            disabled = responses[1]["result"]
+            self.assertTrue(disabled["isError"])
+            self.assertIn("disabled by default", disabled["content"][0]["text"])
+
+            outside_target_error = responses[2]["result"]
+            self.assertTrue(outside_target_error["isError"])
+            self.assertIn("must be inside the workspace", outside_target_error["content"][0]["text"])
+
+            outside_map_error = responses[3]["result"]
+            self.assertTrue(outside_map_error["isError"])
+            self.assertIn("must be inside the workspace", outside_map_error["content"][0]["text"])
 
 
 if __name__ == "__main__":

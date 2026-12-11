@@ -45,7 +45,10 @@ class TestCLI(unittest.TestCase):
             with redirect_stdout(restore_out):
                 code2 = main(["restore", "--map", str(map_file), str(ai_file)])
             self.assertEqual(code2, 0)
-            self.assertEqual(restore_out.getvalue(), "Notify ops@corp.com about 10.9.8.7\n")
+            self.assertEqual(
+                restore_out.getvalue().replace("\r\n", "\n"),
+                "Notify ops@corp.com about 10.9.8.7\n",
+            )
 
     def test_directory_scan_skips_git_and_binary_files(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
