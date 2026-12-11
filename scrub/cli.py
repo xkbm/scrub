@@ -1,0 +1,167 @@
+"""Command-line interface for scrub."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from . import __version__
+from .engine import ScrubConfig, load_map, restore_text, save_map, scrub_text
+from .mcp import serve_stdio
+
+
+def _read_inputs(paths: list[str]) -> tuple[str, list[str]]:
+    if not paths or paths == ["-"]:
+        return sys.stdin.read(), []
+    chunks: list[str] = []
+    missing: list[str] = []
+    for p_str in paths:
+        p = Path(p_str)
+        if not p.is_file():
+            missing.append(p_str)
+            continue
+        content = p.read_text(encoding="utf-8", errors="replace")
+        if len(paths) > 1:
+            chunks.append(f"=== {p_str} ===\n{content}")
+        else:
+            chunks.append(content)
+    return "\n".join(chunks), missing
+
+
+def _run_restore(args: argparse.Namespace) -> int:
+    map_path = Path(args.map)
+    if not map_path.is_file():
+        print(f"scrub error: map file not found: {map_path}", file=sys.stderr)
+        return 2
+    raw, missing = _read_inputs(args.files)
+    if missing:
+        print(f"scrub error: file(s) not found: {', '.join(missing)}", file=sys.stderr)
+        return 2
+    mapping = load_map(map_path)
+    sys.stdout.write(restore_text(raw, mapping))
+    return 0
+
+
+def _run_scrub(args: argparse.Namespace) -> int:
+    raw, missing = _read_inputs(args.files)
+    if missing:
+        print(f"scrub error: file(s) not found: {', '.join(missing)}", file=sys.stderr)
+        return 2
+
+    existing: dict[str, str] | None = None
+    map_path: Path | None = Path(args.map) if args.map else None
+    if map_path is not None and map_path.is_file():
+        existing = load_map(map_path)
+
+    res = scrub_text(
+        raw,
+        ScrubConfig(
+            strict=args.strict,
+            entropy=args.entropy,
+            existing_map=existing,
+        ),
+    )
+
+    if map_path is not None and res.mapping:
+        save_map(map_path, res.mapping)
+
+    if args.format == "json":
+        payload = {
+            "total_redactions": res.total_redactions,
+            "findings": [
+                {"category": f.category, "placeholder": f.placeholder, "count": f.count}
+                for f in res.findings
+            ],
+            "text": res.text,
+        }
+        sys.stdout.write(json.dumps(payload, indent=2, ensure_ascii=False) + "\n")
+    elif args.format == "md":
+        lines = [
+            f"<!-- scrub: {res.total_redactions} redaction(s) -->",
+            "```text",
+            res.text.rstrip("\n"),
+            "```",
+        ]
+        if res.findings:
+            lines.append("")
+            lines.append("| Placeholder | Category | Count |")
+            lines.append("|---|---|---|")
+            for f in res.findings:
+                lines.append(f"| `{f.placeholder}` | {f.category} | {f.count} |")
+        sys.stdout.write("\n".join(lines) + "\n")
+    else:
+        sys.stdout.write(res.text)
+        if not args.quiet:
+            print(
+                f"[scrub] {res.total_redactions} redaction(s) across {len(res.findings)} unique secret/PII item(s).",
+                file=sys.stderr,
+            )
+
+    if args.check and res.total_redactions > 0:
+        return 1
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="scrub",
+        description="AI-ready reversible secret & PII sanitizer for logs, configs, and code.",
+        epilog=(
+            "Subcommands:\n"
+            "  scrub restore -m MAP [files...]   Restore placeholders in AI output\n"
+            "  scrub mcp                         Start the built-in MCP stdio server"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument("-V", "--version", action="version", version=f"%(prog)s {__version__}")
+    parser.add_argument("-m", "--map", default=None, help="Load/save reversible placeholder map JSON.")
+    parser.add_argument("-s", "--strict", action="store_true", help="Also redact loopback/zero IPs.")
+    parser.add_argument("-e", "--entropy", action="store_true", help="Also redact high-entropy tokens.")
+    parser.add_argument(
+        "-f",
+        "--format",
+        choices=["text", "json", "md"],
+        default="text",
+        help="Output format (default: text).",
+    )
+    parser.add_argument("-c", "--check", action="store_true", help="Exit 1 if any secret/PII is found.")
+    parser.add_argument("-q", "--quiet", action="store_true", help="Suppress stderr summary.")
+    parser.add_argument("files", nargs="*", help="Files to sanitize (defaults to stdin).")
+    return parser
+
+
+def _build_restore_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="scrub restore",
+        description="Restore placeholders in AI-generated text using a local map file.",
+    )
+    parser.add_argument("-m", "--map", required=True, help="Path to local scrub map JSON.")
+    parser.add_argument("files", nargs="*", help="Files to restore (defaults to stdin).")
+    return parser
+
+
+def _build_mcp_parser() -> argparse.ArgumentParser:
+    return argparse.ArgumentParser(
+        prog="scrub mcp",
+        description="Start the built-in zero-dependency MCP stdio server for OpenCode/Claude/Cursor.",
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    args_list = list(sys.argv[1:] if argv is None else argv)
+
+    if args_list and args_list[0] == "restore":
+        args = _build_restore_parser().parse_args(args_list[1:])
+        return _run_restore(args)
+    if args_list and args_list[0] == "mcp":
+        _build_mcp_parser().parse_args(args_list[1:])
+        return serve_stdio()
+
+    args = build_parser().parse_args(args_list)
+    return _run_scrub(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
