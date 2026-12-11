@@ -1,8 +1,10 @@
 """Tests for the core scrub redaction engine."""
 
+import tempfile
 import unittest
+from pathlib import Path
 
-from scrub.engine import ScrubConfig, scrub_text
+from scrub.engine import ScrubConfig, load_allowlist, scrub_text
 
 
 class TestEngine(unittest.TestCase):
@@ -71,6 +73,20 @@ class TestEngine(unittest.TestCase):
         res = scrub_text(raw, ScrubConfig(entropy=True))
         self.assertNotIn("9fK2mP8xQ4vL7nR3zW6bY1cT5hJ0dG9sA", res.text)
         self.assertIn("<ENTROPY_1>", res.text)
+
+    def test_allowlist_and_scrubignore_preserve_safe_values(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ignore_file = Path(tmp) / ".scrubignore"
+            ignore_file.write_text("# Safe internal IP\n10.0.0.1\n\ndev@example.com\n", encoding="utf-8")
+            allow = load_allowlist(ignore_file)
+            self.assertEqual(allow, ("10.0.0.1", "dev@example.com"))
+
+            raw = "Connect 10.0.0.1 -> 192.168.1.50 as dev@example.com or admin@acme.com\n"
+            res = scrub_text(raw, ScrubConfig(allow=allow))
+            self.assertIn("10.0.0.1", res.text)
+            self.assertIn("dev@example.com", res.text)
+            self.assertNotIn("192.168.1.50", res.text)
+            self.assertNotIn("admin@acme.com", res.text)
 
 
 if __name__ == "__main__":
