@@ -6,57 +6,30 @@
 [![MCP Ready](https://img.shields.io/badge/MCP-stdio%20server-purple.svg)](#mcp-setup)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**Stop pasting production secrets into LLMs.**
-`scrub` is a zero-dependency, offline **reversible secret & PII sanitizer** for logs, `.env` files, JSON payloads, and stacktraces—with a **built-in MCP stdio server** for Claude Desktop, Cursor, OpenCode, and VS Code.
+**Give your AI full debugging context without ever exposing real secrets.**
+`scrub` is a zero-dependency, offline **secret & PII sanitizer** with an **encrypted local vault**, a **local execution broker**, a **built-in MCP stdio server**, and one-command **OpenCode** integration.
 
-Instead of destroying context with `***`, `scrub` replaces sensitive values with **deterministic, consistent placeholders** (`<IP_1>`, `<EMAIL_1>`, `<DB_URL_1>`, `<SECRET_1>`) so an AI can still trace relationships across files—and lets you **restore** your real values locally with one command or write them directly to disk without ever exposing them to the model.
+Instead of destroying context with `***`, `scrub` replaces sensitive values with **deterministic, consistent placeholders** (`<IP_1>`, `<EMAIL_1>`, `<DB_URL_1>`, `<VAULT_SECRET_1>`) so an AI can still trace relationships across files and logs—without seeing the underlying credentials.
 
-## See It in Action
+## Two Modes
 
-**1. Raw log on your machine:**
-```text
-2026-12-11T00:25:00Z ERROR auth failed for alice@acme.com from 192.168.10.42
-DB=postgres://admin:S3cr3tPass!@10.0.0.15:5432/prod
-API_KEY=my_prod_secret_9f8a7b6c5d
-PATH=/Users/kbm/proyectos/api/server.py
-```
-
-**2. What `scrub --map .scrub-map.json` sends to the AI:**
-```text
-2026-12-11T00:25:00Z ERROR auth failed for <EMAIL_1> from <IP_1>
-DB=<DB_URL_1>
-API_KEY=<SECRET_1>
-PATH=<HOME_1>/proyectos/api/server.py
-```
-
-**3. AI replies with placeholders -> `scrub restore --map .scrub-map.json` restores your exact values locally.**
-
-## Why `scrub`?
-
-| Feature | `scrub` | `***` Masking | Manual Redaction |
-|---|---|---|---|
-| **Reversible round-trip (`restore`)** | Yes | No | No |
-| **Consistent IDs across files** | `<IP_1>` stays `<IP_1>` | Everything looks identical | Error-prone |
-| **Blind MCP write (`restore_to_file`)** | Built-in (`stdio`) | No | No |
-| **Zero dependencies / 100% offline** | Pure Python stdlib | Varies | Manual |
-| **Allowlist (`--allow` / `.scrubignore`)** | Exact + glob wildcards | Rarely | Manual |
+1. **Standard Mode (`scrub init`)** — Reversible `.scrub-map.json` workflow for local log/config scrubbing and blind disk writes via `restore_to_file`.
+2. **Secure Broker Mode (`scrub init --secure`)** — Production setup where secrets live in a **passphrase-encrypted vault outside the workspace**, reversible maps and `restore_to_file` are disabled, and a **local broker** injects credentials only into approved command profiles while scrubbing all `stdout`/`stderr` (including URL, Base64, hex, and JSON-escaped variants).
 
 ## Install
 
-Run directly with `uvx` or install globally with `pipx` / `pip`:
-
 ```bash
-# Run instantly without installing
+# Run without installing
 uvx --from git+https://github.com/xkbm/scrub.git scrub --help
 
-# Install CLI globally
+# Install globally
 pipx install git+https://github.com/xkbm/scrub.git
 
-# Or with pip
+# Or in a virtualenv / project
 pip install git+https://github.com/xkbm/scrub.git
 ```
 
-## Quick Start
+## Quick Start (CLI)
 
 ```bash
 # Pipe logs directly
@@ -65,75 +38,113 @@ cat error.log | scrub
 # Sanitize with a local reversible map (saved with chmod 600)
 scrub .env app.log --map .scrub-map.json > safe_for_ai.txt
 
-# Restore placeholders in an AI-generated patch
+# Restore placeholders locally
 scrub restore --map .scrub-map.json ai_patch.txt
 
 # Keep specific safe values or glob patterns unredacted (or put them in .scrubignore)
 scrub app.log --allow "10.0.*" --allow "*@example.com"
 
-# CI / pre-commit secret check across files or whole directories (skips .git, venvs, binaries)
+# CI / pre-commit secret check across files or directories (skips .git, venvs, binaries)
 scrub --check .
 
-# JSON or Markdown output for agents & reports
+# JSON or Markdown output
 cat error.log | scrub -f json
 cat error.log | scrub -f md
 ```
 
-## Automatic Agent Setup (Install & Uninstall)
+## OpenCode Setup (`scrub init` / `scrub uninstall`)
 
-Configure MCP + automatic secret guards in one command without overwriting your existing config:
+Configure the MCP server, permissions, and automatic `scrub-guard` plugin in one command without overwriting your existing `opencode.json`:
 
 ```bash
-# Auto-detect agents in the project (defaults to OpenCode)
-scrub init
+# Standard mode
+scrub init --path /path/to/project
 
-# Or target specific agents
-scrub init --opencode --claude --cursor --codex
-scrub init --all
+# Secure broker mode (recommended for real secrets)
+scrub init --secure --path /path/to/project
 
-# Cleanly remove scrub from any or all agents
-scrub uninstall --all
-scrub uninstall --opencode
+# Cleanly remove the integration (keeps your project config & vault)
+scrub uninstall --path /path/to/project
 ```
 
 What `scrub init` configures:
-- **OpenCode (`opencode.json` + `.opencode/plugins/scrub-guard/index.ts`)**: registers `mcp.servers.scrub` (`codemode: false`), adds `permissions` rules blocking direct reads of `.env*`/`.scrub-map.json*`/`*.pem`/`*.key`, and installs a V2 `@opencode/plugin` guard that blocks sensitive reads in `execute.before` and scrubs `bash`/`read`/`grep` outputs in `execute.after`.
-- **Claude Code (`.mcp.json` + `.claude/settings.json`)**: registers MCP + `PreToolUse` / `UserPromptSubmit` hooks via `scrub hook claude`.
-- **Cursor (`.cursor/mcp.json` + `.cursor/hooks.json`)**: registers MCP + `beforeReadFile`, `beforeTabFileRead`, `preToolUse`, `beforeShellExecution`, and `beforeSubmitPrompt` with `failClosed: true`.
-- **Codex CLI (`.codex/hooks.json`)**: registers `PreToolUse` and `UserPromptSubmit` hooks (run `/hooks` inside Codex once to trust).
+- **`opencode.json`**: registers `mcp.servers.scrub` (`codemode: false`) and adds `permissions` rules blocking direct reads of `.env*`, `.scrub-map.json*`, `*.pem`, `*.key`, `.scrubconfig.json`, and `.opencode/plugins/scrub-guard/*`.
+- **`.opencode/plugins/scrub-guard/index.ts`**: installs a V2 `@opencode/plugin` guard that blocks sensitive file reads and shell commands in `execute.before` and scrubs tool outputs in `execute.after` (failing closed by default if the sanitizer cannot run).
+- **`.scrubconfig.json`**: stores project detection/security policies (`--secure` enables `sanitizer: "broker"`, `mode: "strict"`, `allow_map: false`, `allow_restore_to_file: false`).
 
-## MCP Setup
+## Secure Mode: Encrypted Vault & Broker
 
-Add `scrub` as a local `stdio` MCP server in **Claude Desktop**, **Cursor**, **OpenCode**, or **VS Code**:
+Keep real secrets completely outside the repository and out of the AI's reach:
+
+```bash
+# 1. Initialize encrypted vault outside the workspace (scrypt + HMAC-SHA256)
+scrub vault init
+
+# 2. Import secrets from .env (and optionally generate a placeholder .env.example)
+scrub vault import .env --to-example .env.example
+
+# Or add/manage secrets individually (never prints secret values)
+scrub vault set STRIPE_KEY
+scrub vault list
+scrub vault rotate
+
+# 3. Define approved command profiles in your global config (`scrub config path`)
+scrub config init --global
+
+# 4. Start the local broker in a separate terminal
+scrub broker start
+```
+
+Example global `config.json` (`scrub config path` shows the exact location on Windows/Linux/macOS):
 
 ```json
 {
-  "mcpServers": {
-    "scrub": {
-      "command": "scrub",
-      "args": ["mcp"]
+  "broker": {
+    "profiles": {
+      "test": {
+        "description": "Run integration tests with injected API_KEY",
+        "command": ["pytest", "-q"],
+        "secrets": ["API_KEY"],
+        "allow_extra_args": true,
+        "args_pattern": "^[A-Za-z0-9_./=-]+$"
+      }
     }
   }
 }
 ```
 
-If running without global install, use `"command": "python3", "args": ["-m", "scrub", "mcp"]`.
+Then run profiles from CLI (`scrub run test`) or let OpenCode invoke `scrub_profiles` and `scrub_run` via MCP. `scrub sanitize` pipes stdin through the running broker and exits non-zero if the broker is unavailable.
 
-### Exposed MCP Tools
-- `scrub_file` — read and sanitize a local file without modifying it (`path`, `strict`, `entropy`, `allow`, `map_path`)
-- `restore_to_file` — restore placeholders using `map_path` and write directly to `target_path` on disk **without returning any secret values to the model context**
-- `scrub_text` — sanitize raw text/logs (`text`, `strict`, `entropy`, `allow`, `map_path`)
-- `restore_text` — restore placeholders and return restored text (for local pipelines)
+## MCP Server (`scrub mcp`)
 
-### Zero-Leak Agent Workflow
-To keep real credentials completely out of the LLM's context window from start to finish:
-1. Have the agent read sensitive files via `scrub_file(path=".env", map_path=".scrub-map.json")` — it only sees placeholders like `<API_KEY_1>` and `<DB_URL_1>`.
-2. Have the agent write its updated config/code via `restore_to_file(text=..., target_path=".env", map_path=".scrub-map.json")` — `scrub` restores the real values directly on disk and returns only `{ "status": "written", "placeholders_restored": 2 }` to the model.
+### Exposed Tools
+- `scrub_text` — sanitize raw text/logs (routes through the broker when running; fails closed in `--secure` mode if the broker is stopped)
+- `scrub_file` — read and sanitize a workspace file without modifying it
+- `scrub_profiles` — list approved broker profile names and descriptions (never secret values)
+- `scrub_run` — execute an approved broker profile with secret injection and scrubbed `stdout`/`stderr`
+- `restore_to_file` — restore placeholders to disk without returning secret values to the model *(hidden/disabled in `--secure` mode)*
+- `restore_text` — **disabled by default** because it returns plaintext secrets to the caller (`SCRUB_MCP_ALLOW_RESTORE_TEXT=1` to opt in)
+
+## Configuration (`scrub config`)
+
+```bash
+scrub config init            # Create project .scrubconfig.json
+scrub config init --global   # Create user-global config.json
+scrub config show            # Print effective merged config
+scrub config path            # Print config and vault paths
+```
+
+Set `"placeholder_mode": "opaque"` under `detection` if you prefer randomized `<CATEGORY_REDACTED_token>` placeholders without sequential indices.
+
+## Security Model
+
+- **What `scrub` guarantees:** In `--secure` mode with the broker running, secrets are encrypted at rest outside the workspace, never stored in `.scrub-map.json`, never returned by `scrub_profiles` / `scrub_run` / `restore_text`, and scrubbed (including encoded variants) from tool and profile outputs.
+- **What `scrub` does not replace:** Path/command hooks and MCP policies are an application-layer defense, not an OS sandbox. If an agent has unrestricted shell, file-write, or network-egress permissions on the same OS account, it can still run custom scripts or exfiltrate reachable files. For a hard isolation boundary, run the agent in a separate OS user/container without access to the vault or passphrase.
 
 ## Performance
 
 Measured on **30,000 log lines (4.01 MB)** with 60,000 redactions via `benchmarks/bench_scrub.py`:
-- **1,445.24 ms** total elapsed time (**2.78 MB/s**) using $O(N \log N)$ interval resolution (`bisect`).
+- **~1.4 s** total elapsed time using $O(N \log N)$ interval resolution (`bisect`).
 
 ## Development
 

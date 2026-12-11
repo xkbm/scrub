@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "scrub-ai"
-version = "0.1.0"
+version = "1.0.0"
 description = "AI-ready reversible secret & PII sanitizer for logs, configs, and code—with a built-in zero-dependency MCP server."
 readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "MIT"}
 keywords = ["security", "ai", "mcp", "sanitization", "redaction", "logs", "opencode", "cli"]
 classifiers = [
-    "Development Status :: 4 - Beta",
+    "Development Status :: 5 - Production/Stable",
     "Environment :: Console",
     "Intended Audience :: Developers",
     "License :: OSI Approved :: MIT License",

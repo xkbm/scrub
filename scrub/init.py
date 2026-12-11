@@ -1,4 +1,4 @@
-"""Easy install and uninstall of scrub MCP + automatic guards for AI coding agents."""
+"""Easy install and uninstall of the scrub MCP server + automatic guard for OpenCode."""
 
 from __future__ import annotations
 
@@ -8,7 +8,15 @@ import sys
 from pathlib import Path
 from typing import Any
 
-SUPPORTED_AGENTS: tuple[str, ...] = ("opencode", "claude", "cursor", "codex")
+from .config import (
+    ConfigError,
+    apply_overrides,
+    load_settings,
+    project_config_path,
+    resolve_vault_path,
+    secure_overrides,
+    write_config,
+)
 
 _OPENCODE_SCRUB_PERMISSIONS: tuple[dict[str, str], ...] = (
     {"action": "read", "resource": "*.scrub-map.json*", "effect": "deny"},
@@ -19,37 +27,73 @@ _OPENCODE_SCRUB_PERMISSIONS: tuple[dict[str, str], ...] = (
     {"action": "read", "resource": "*.env.template", "effect": "allow"},
     {"action": "read", "resource": "*.pem", "effect": "deny"},
     {"action": "read", "resource": "*.key", "effect": "deny"},
+    {"action": "read", "resource": "*.scrubconfig.json", "effect": "deny"},
+    {"action": "read", "resource": "*.opencode/plugins/scrub-guard/*", "effect": "deny"},
 )
 
 _OPENCODE_PLUGIN_TS = """\
 import { execFileSync } from "node:child_process"
 import { Plugin } from "@opencode/plugin"
 
-const ALLOWED_ENV_SUFFIXES = new Set([".env.example", ".env.sample", ".env.template"])
+const SCRUB_ROOT = __SCRUB_ROOT__
+const SANITIZER = __SCRUB_SANITIZER__
+const POLICY = __SCRUB_POLICY__ as {
+  blocked_paths: string[]
+  allowed_paths: string[]
+  blocked_commands: string[]
+  protected_paths: string[]
+  scrub_tool_outputs: boolean
+  fail_closed: boolean
+}
+
+function globToRegExp(glob: string): RegExp {
+  let out = ""
+  for (let i = 0; i < glob.length; i++) {
+    const ch = glob[i]
+    if (ch === "*" && glob[i + 1] === "*") {
+      if (glob[i + 2] === "/") {
+        out += "(?:.*/)?"
+        i += 2
+      } else {
+        out += ".*"
+        i++
+      }
+    } else if (ch === "*") {
+      out += "[^/]*"
+    } else if (ch === "?") {
+      out += "[^/]"
+    } else {
+      out += ch.replace(/[.+^${}()|[\\]\\\\]/g, "\\\\$&")
+    }
+  }
+  return new RegExp(`^${out}$`, "i")
+}
+
+const blockedPaths = POLICY.blocked_paths.map(globToRegExp)
+const allowedPaths = POLICY.allowed_paths.map(globToRegExp)
+const protectedPaths = POLICY.protected_paths.map(globToRegExp)
+const blockedCommands = POLICY.blocked_commands.map((pattern) => new RegExp(pattern, "i"))
+
+function normalize(raw: string): string {
+  return raw.replace(/\\\\/g, "/").replace(/\\/+/g, "/").trim()
+}
+
+function matchesAny(patterns: RegExp[], raw: string): boolean {
+  const norm = normalize(raw)
+  const base = norm.split("/").pop() ?? ""
+  return patterns.some((pattern) => pattern.test(norm) || pattern.test(base))
+}
 
 function isSensitivePath(raw: unknown): boolean {
   if (typeof raw !== "string" || !raw.trim()) return false
-  const norm = raw.replace(/\\\\/g, "/").trim()
-  const base = norm.split("/").pop()?.toLowerCase() ?? ""
-  if (ALLOWED_ENV_SUFFIXES.has(base)) return false
-  return (
-    /(?:^|\\/)\\.env(?:\\.[^/]+)?$/i.test(norm) ||
-    /(?:^|\\/)\\.scrub-map\\.json(?:\\.bak)?$/i.test(norm) ||
-    /\\.(?:pem|key|p12|pfx)$/i.test(norm) ||
-    /(?:^|\\/)\\.(?:npmrc|pypirc|netrc)$/i.test(norm)
-  )
+  if (matchesAny(allowedPaths, raw)) return false
+  return matchesAny(blockedPaths, raw) || matchesAny(protectedPaths, raw)
 }
 
 function isSensitiveCommand(raw: unknown): boolean {
   if (typeof raw !== "string" || !raw.trim()) return false
-  const norm = raw.replace(/\\\\/g, "/").trim()
-  if (/^(?:python3?\\s+-m\\s+)?scrub\\b/.test(norm)) return false
-  return (
-    /(?:^|[\\s'"/])\\.env(?:\\.(?!example\\b|sample\\b|template\\b)[A-Za-z0-9._-]+)?(?=$|[\\s'"])/i.test(norm) ||
-    /(?:^|[\\s'"/])\\.scrub-map\\.json(?:\\.bak)?(?=$|[\\s'"])/i.test(norm) ||
-    /[^\\s'"]+\\.(?:pem|key|p12|pfx)(?=$|[\\s'"])/i.test(norm) ||
-    /(?:^|[;&|]\\s*)(?:printenv|env)(?:\\s*$|\\s*[|>&;])/.test(norm)
-  )
+  const norm = normalize(raw)
+  return blockedCommands.some((pattern) => pattern.test(norm))
 }
 
 function scrubString(text: string): string {
@@ -57,58 +101,70 @@ function scrubString(text: string): string {
   const candidates: Array<[string, string[]]> = __SCRUB_CANDIDATES__
   for (const [cmd, args] of candidates) {
     try {
-      return execFileSync(cmd, args, { input: text, encoding: "utf8", timeout: 5000 })
+      return execFileSync(cmd, args, {
+        input: text,
+        encoding: "utf8",
+        timeout: SANITIZER === "broker" ? 30000 : 5000,
+        maxBuffer: 16 * 1024 * 1024,
+        cwd: SCRUB_ROOT,
+      })
     } catch {
       // Try next runner
     }
   }
-  return text
+  if (process.env.SCRUB_GUARD_FAIL_OPEN === "1" || POLICY.fail_closed === false) return text
+  return "[scrub-guard] output withheld: sanitizer unavailable"
+}
+
+function scrubValue(value: unknown, cache: Map<string, string>, depth = 0): unknown {
+  if (depth > 8) return value
+  if (typeof value === "string") {
+    const cached = cache.get(value)
+    if (cached !== undefined) return cached
+    const scrubbed = scrubString(value)
+    cache.set(value, scrubbed)
+    return scrubbed
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => scrubValue(item, cache, depth + 1))
+  }
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = {}
+    for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+      out[key] = scrubValue(child, cache, depth + 1)
+    }
+    return out
+  }
+  return value
 }
 
 export default Plugin.define({
   id: "scrub-guard",
   async setup(ctx) {
     await ctx.tool.hook("execute.before", (event) => {
-      if (event.tool.startsWith("scrub_") || event.tool.includes("scrub_")) return
+      if (event.tool.startsWith("scrub_")) return
       const input = (event.input ?? {}) as Record<string, unknown>
       for (const key of ["filePath", "file_path", "path", "target_file", "filename", "pattern", "glob"]) {
         if (isSensitivePath(input[key])) {
           throw new Error(
-            `Blocked by scrub-guard: direct access to '${String(input[key])}' is restricted. Use scrub_file / restore_to_file MCP tools instead.`,
+            `Blocked by scrub-guard: access to '${String(input[key])}' is restricted. Use scrub_file / broker profiles instead.`,
           )
         }
       }
       if ((event.tool === "bash" || event.tool === "shell") && isSensitiveCommand(input.command)) {
         throw new Error(
-          "Blocked by scrub-guard: command accesses sensitive files or raw environment secrets. Use `scrub` or scrub_file / restore_to_file instead.",
+          "Blocked by scrub-guard: command accesses protected files, the vault, or raw environment secrets.",
         )
       }
     })
 
     await ctx.tool.hook("execute.after", (event) => {
       if (event.status !== "completed") return
-      if (!["bash", "shell", "read", "grep"].includes(event.tool)) return
+      if (event.tool.startsWith("scrub_")) return
+      if (!POLICY.scrub_tool_outputs) return
       try {
-        const res = event.result as Record<string, unknown> | undefined
-        if (!res) return
-        const next: Record<string, unknown> = { ...res }
-        if (typeof res.output === "string") {
-          next.output = scrubString(res.output)
-        }
-        if (typeof res.content === "string") {
-          next.content = scrubString(res.content)
-        } else if (Array.isArray(res.content)) {
-          next.content = res.content.map((part) => {
-            if (part && typeof part === "object" && (part as Record<string, unknown>).type === "text") {
-              const p = part as Record<string, unknown>
-              if (typeof p.text === "string") {
-                return { ...p, text: scrubString(p.text) }
-              }
-            }
-            return part
-          })
-        }
-        event.result = next as typeof event.result
+        const cache = new Map<string, string>()
+        event.result = scrubValue(event.result, cache) as typeof event.result
       } catch {
         // execute.after must never throw
       }
@@ -118,23 +174,45 @@ export default Plugin.define({
 """
 
 
-def _build_opencode_plugin_ts() -> str:
+def _scrub_args(sanitizer: str) -> list[str]:
+    if sanitizer == "broker":
+        return ["sanitize"]
+    return ["-m", ".scrub-map.json", "-q"]
+
+
+def _build_opencode_plugin_ts(root: Path, settings: dict[str, Any] | None = None) -> str:
+    effective = settings or load_settings(root)
+    security = effective["security"]
+    sanitizer = str(security.get("sanitizer", "local"))
+    plugin_args = _scrub_args(sanitizer)
+
+    vault_path = resolve_vault_path(effective, root)
+    vault_norm = str(vault_path).replace("\\", "/")
+    blocked_paths = list(security.get("blocked_paths", []))
+    blocked_paths.extend([vault_norm, vault_norm + "/**"])
+    policy = {
+        "blocked_paths": blocked_paths,
+        "allowed_paths": list(security.get("allowed_paths", [])),
+        "blocked_commands": list(security.get("blocked_commands", [])),
+        "protected_paths": list(security.get("protected_paths", [])),
+        "scrub_tool_outputs": bool(security.get("scrub_tool_outputs", True)),
+        "fail_closed": bool(security.get("fail_closed", True)),
+    }
+
     candidates: list[list[Any]] = []
     scrub_bin = shutil.which("scrub")
     if scrub_bin:
-        candidates.append([scrub_bin, ["-m", ".scrub-map.json", "-q"]])
+        candidates.append([scrub_bin, plugin_args])
     if sys.executable:
-        candidates.append([sys.executable, ["-m", "scrub", "-m", ".scrub-map.json", "-q"]])
-    for fallback_cmd, fallback_args in (
-        ("scrub", ["-m", ".scrub-map.json", "-q"]),
-        ("python3", ["-m", "scrub", "-m", ".scrub-map.json", "-q"]),
-        ("python", ["-m", "scrub", "-m", ".scrub-map.json", "-q"]),
-    ):
+        candidates.append([sys.executable, ["-m", "scrub", *plugin_args]])
+    for fallback_cmd in ("scrub", "python3", "python"):
         if fallback_cmd != scrub_bin:
-            candidates.append([fallback_cmd, fallback_args])
-    return _OPENCODE_PLUGIN_TS.replace(
-        "__SCRUB_CANDIDATES__",
-        json.dumps(candidates, ensure_ascii=False),
+            candidates.append([fallback_cmd, ["-m", "scrub", *plugin_args]])
+    return (
+        _OPENCODE_PLUGIN_TS.replace("__SCRUB_CANDIDATES__", json.dumps(candidates, ensure_ascii=False))
+        .replace("__SCRUB_POLICY__", json.dumps(policy, ensure_ascii=False))
+        .replace("__SCRUB_SANITIZER__", json.dumps(sanitizer, ensure_ascii=False))
+        .replace("__SCRUB_ROOT__", json.dumps(str(root), ensure_ascii=False))
     )
 
 
@@ -142,13 +220,6 @@ def _scrub_cmd_parts() -> list[str]:
     if shutil.which("scrub"):
         return ["scrub"]
     return [sys.executable, "-m", "scrub"]
-
-
-def _scrub_hook_command(agent: str) -> str:
-    parts = _scrub_cmd_parts()
-    if len(parts) == 1:
-        return f"scrub hook {agent}"
-    return f'"{parts[0]}" -m scrub hook {agent}'
 
 
 def _read_json(path: Path) -> dict[str, Any]:
@@ -172,7 +243,7 @@ def _cleanup_empty_json_or_dir(path: Path, stop_at: Path) -> None:
     if path.is_file():
         try:
             data = _read_json(path)
-            if data == {} or data == {"version": 1, "hooks": {}}:
+            if data == {}:
                 path.unlink()
         except (ValueError, json.JSONDecodeError):
             pass
@@ -185,35 +256,11 @@ def _cleanup_empty_json_or_dir(path: Path, stop_at: Path) -> None:
             break
 
 
-def _is_scrub_hook_entry(entry: Any) -> bool:
-    if not isinstance(entry, dict):
-        return False
-    cmd = entry.get("command")
-    if isinstance(cmd, str) and "scrub hook " in cmd:
-        return True
-    nested = entry.get("hooks")
-    if isinstance(nested, list):
-        return any(_is_scrub_hook_entry(sub) for sub in nested)
-    return False
-
-
-def _merge_hook_group(existing_list: Any, new_group: dict[str, Any]) -> list[Any]:
-    items = list(existing_list) if isinstance(existing_list, list) else []
-    filtered = [item for item in items if not _is_scrub_hook_entry(item)]
-    filtered.append(new_group)
-    return filtered
-
-
-def _remove_scrub_hooks_from_list(existing_list: Any) -> list[Any]:
-    if not isinstance(existing_list, list):
-        return []
-    return [item for item in existing_list if not _is_scrub_hook_entry(item)]
-
-
 # --- OpenCode ---
 
-def install_opencode(root: Path) -> list[str]:
+def install_opencode(root: Path, settings: dict[str, Any] | None = None) -> list[str]:
     changed: list[str] = []
+    effective = settings or load_settings(root)
     config_path = root / "opencode.jsonc" if (root / "opencode.jsonc").is_file() and not (root / "opencode.json").is_file() else root / "opencode.json"
     data = _read_json(config_path)
 
@@ -248,7 +295,7 @@ def install_opencode(root: Path) -> list[str]:
 
     plugin_file = root / ".opencode" / "plugins" / "scrub-guard" / "index.ts"
     plugin_file.parent.mkdir(parents=True, exist_ok=True)
-    plugin_file.write_text(_build_opencode_plugin_ts(), encoding="utf-8")
+    plugin_file.write_text(_build_opencode_plugin_ts(root, effective), encoding="utf-8")
     changed.append(str(plugin_file.relative_to(root)))
     return changed
 
@@ -298,255 +345,29 @@ def uninstall_opencode(root: Path) -> list[str]:
     return removed
 
 
-# --- Claude Code ---
-
-def install_claude(root: Path) -> list[str]:
-    changed: list[str] = []
-    mcp_path = root / ".mcp.json"
-    mcp_data = _read_json(mcp_path)
-    servers = mcp_data.setdefault("mcpServers", {})
-    if not isinstance(servers, dict):
-        servers = {}
-        mcp_data["mcpServers"] = servers
-    cmd_parts = _scrub_cmd_parts()
-    servers["scrub"] = {"command": cmd_parts[0], "args": [*cmd_parts[1:], "mcp"]}
-    _write_json(mcp_path, mcp_data)
-    changed.append(".mcp.json")
-
-    settings_path = root / ".claude" / "settings.json"
-    settings = _read_json(settings_path)
-    hooks = settings.setdefault("hooks", {})
-    if not isinstance(hooks, dict):
-        hooks = {}
-        settings["hooks"] = hooks
-    hook_cmd = _scrub_hook_command("claude")
-    hooks["PreToolUse"] = _merge_hook_group(
-        hooks.get("PreToolUse"),
-        {
-            "matcher": "Read|Grep|Glob|Edit|Write|Bash|PowerShell",
-            "hooks": [{"type": "command", "command": hook_cmd}],
-        },
-    )
-    hooks["UserPromptSubmit"] = _merge_hook_group(
-        hooks.get("UserPromptSubmit"),
-        {"hooks": [{"type": "command", "command": hook_cmd}]},
-    )
-    _write_json(settings_path, settings)
-    changed.append(".claude/settings.json")
-    return changed
+def ensure_project_config(root: Path, *, secure: bool = False, force: bool = False) -> Path:
+    """Create or update the project config, preserving user customization."""
+    path = project_config_path(root)
+    if not path.is_file():
+        base = load_settings(root, include_project=False)
+        if secure:
+            base = apply_overrides(base, secure_overrides())
+        return write_config(path, base, force=True)
+    if secure:
+        data = _read_json(path)
+        merged = apply_overrides(data, secure_overrides())
+        return write_config(path, merged, force=True)
+    return path
 
 
-def uninstall_claude(root: Path) -> list[str]:
-    removed: list[str] = []
-    mcp_path = root / ".mcp.json"
-    if mcp_path.is_file():
-        mcp_data = _read_json(mcp_path)
-        servers = mcp_data.get("mcpServers")
-        if isinstance(servers, dict) and "scrub" in servers:
-            del servers["scrub"]
-            if servers == {}:
-                del mcp_data["mcpServers"]
-            _write_json(mcp_path, mcp_data)
-            _cleanup_empty_json_or_dir(mcp_path, root)
-            removed.append(".mcp.json")
-
-    settings_path = root / ".claude" / "settings.json"
-    if settings_path.is_file():
-        settings = _read_json(settings_path)
-        hooks = settings.get("hooks")
-        if isinstance(hooks, dict):
-            modified = False
-            for event in ("PreToolUse", "UserPromptSubmit"):
-                if event in hooks:
-                    cleaned = _remove_scrub_hooks_from_list(hooks[event])
-                    if len(cleaned) != len(hooks[event]):
-                        modified = True
-                    if cleaned:
-                        hooks[event] = cleaned
-                    else:
-                        del hooks[event]
-            if hooks == {}:
-                settings.pop("hooks", None)
-            if modified:
-                _write_json(settings_path, settings)
-                _cleanup_empty_json_or_dir(settings_path, root)
-                removed.append(".claude/settings.json")
-    return removed
-
-
-# --- Cursor ---
-
-def install_cursor(root: Path) -> list[str]:
-    changed: list[str] = []
-    mcp_path = root / ".cursor" / "mcp.json"
-    mcp_data = _read_json(mcp_path)
-    servers = mcp_data.setdefault("mcpServers", {})
-    if not isinstance(servers, dict):
-        servers = {}
-        mcp_data["mcpServers"] = servers
-    cmd_parts = _scrub_cmd_parts()
-    servers["scrub"] = {"command": cmd_parts[0], "args": [*cmd_parts[1:], "mcp"]}
-    _write_json(mcp_path, mcp_data)
-    changed.append(".cursor/mcp.json")
-
-    hooks_path = root / ".cursor" / "hooks.json"
-    hooks_data = _read_json(hooks_path)
-    hooks_data["version"] = hooks_data.get("version", 1)
-    hooks = hooks_data.setdefault("hooks", {})
-    if not isinstance(hooks, dict):
-        hooks = {}
-        hooks_data["hooks"] = hooks
-    hook_cmd = _scrub_hook_command("cursor")
-    hooks["beforeReadFile"] = _merge_hook_group(
-        hooks.get("beforeReadFile"),
-        {"command": hook_cmd, "failClosed": True},
-    )
-    hooks["beforeTabFileRead"] = _merge_hook_group(
-        hooks.get("beforeTabFileRead"),
-        {"command": hook_cmd, "failClosed": True},
-    )
-    hooks["beforeShellExecution"] = _merge_hook_group(
-        hooks.get("beforeShellExecution"),
-        {"command": hook_cmd, "failClosed": True},
-    )
-    hooks["preToolUse"] = _merge_hook_group(
-        hooks.get("preToolUse"),
-        {"command": hook_cmd, "matcher": "Read|Grep|Write|Shell", "failClosed": True},
-    )
-    hooks["beforeSubmitPrompt"] = _merge_hook_group(
-        hooks.get("beforeSubmitPrompt"),
-        {"command": hook_cmd, "failClosed": True},
-    )
-    _write_json(hooks_path, hooks_data)
-    changed.append(".cursor/hooks.json")
-    return changed
-
-
-def uninstall_cursor(root: Path) -> list[str]:
-    removed: list[str] = []
-    mcp_path = root / ".cursor" / "mcp.json"
-    if mcp_path.is_file():
-        mcp_data = _read_json(mcp_path)
-        servers = mcp_data.get("mcpServers")
-        if isinstance(servers, dict) and "scrub" in servers:
-            del servers["scrub"]
-            if servers == {}:
-                del mcp_data["mcpServers"]
-            _write_json(mcp_path, mcp_data)
-            _cleanup_empty_json_or_dir(mcp_path, root)
-            removed.append(".cursor/mcp.json")
-
-    hooks_path = root / ".cursor" / "hooks.json"
-    if hooks_path.is_file():
-        hooks_data = _read_json(hooks_path)
-        hooks = hooks_data.get("hooks")
-        if isinstance(hooks, dict):
-            modified = False
-            for event in ("beforeReadFile", "beforeTabFileRead", "beforeShellExecution", "preToolUse", "beforeSubmitPrompt"):
-                if event in hooks:
-                    cleaned = _remove_scrub_hooks_from_list(hooks[event])
-                    if len(cleaned) != len(hooks[event]):
-                        modified = True
-                    if cleaned:
-                        hooks[event] = cleaned
-                    else:
-                        del hooks[event]
-            if modified:
-                _write_json(hooks_path, hooks_data)
-                _cleanup_empty_json_or_dir(hooks_path, root)
-                removed.append(".cursor/hooks.json")
-    return removed
-
-
-# --- Codex CLI ---
-
-def install_codex(root: Path) -> list[str]:
-    hooks_path = root / ".codex" / "hooks.json"
-    data = _read_json(hooks_path)
-    hooks = data.setdefault("hooks", {})
-    if not isinstance(hooks, dict):
-        hooks = {}
-        data["hooks"] = hooks
-    hook_cmd = _scrub_hook_command("codex")
-    hooks["PreToolUse"] = _merge_hook_group(
-        hooks.get("PreToolUse"),
-        {
-            "matcher": "Bash|apply_patch",
-            "hooks": [{"type": "command", "command": hook_cmd, "statusMessage": "Checking secrets with scrub"}],
-        },
-    )
-    hooks["UserPromptSubmit"] = _merge_hook_group(
-        hooks.get("UserPromptSubmit"),
-        {"hooks": [{"type": "command", "command": hook_cmd}]},
-    )
-    _write_json(hooks_path, data)
-    return [".codex/hooks.json"]
-
-
-def uninstall_codex(root: Path) -> list[str]:
-    hooks_path = root / ".codex" / "hooks.json"
-    if not hooks_path.is_file():
-        return []
-    data = _read_json(hooks_path)
-    hooks = data.get("hooks")
-    if not isinstance(hooks, dict):
-        return []
-    modified = False
-    for event in ("PreToolUse", "UserPromptSubmit"):
-        if event in hooks:
-            cleaned = _remove_scrub_hooks_from_list(hooks[event])
-            if len(cleaned) != len(hooks[event]):
-                modified = True
-            if cleaned:
-                hooks[event] = cleaned
-            else:
-                del hooks[event]
-    if hooks == {}:
-        data.pop("hooks", None)
-    if modified:
-        _write_json(hooks_path, data)
-        _cleanup_empty_json_or_dir(hooks_path, root)
-        return [".codex/hooks.json"]
-    return []
-
-
-def detect_agents(root: Path) -> list[str]:
-    detected: list[str] = []
-    if (root / ".opencode").exists() or (root / "opencode.json").is_file() or (root / "opencode.jsonc").is_file():
-        detected.append("opencode")
-    if (root / ".claude").exists() or (root / ".mcp.json").is_file():
-        detected.append("claude")
-    if (root / ".cursor").exists():
-        detected.append("cursor")
-    if (root / ".codex").exists():
-        detected.append("codex")
-    return detected
-
-
-def run_init(agents: list[str], root: Path, uninstall: bool = False) -> dict[str, list[str]]:
-    """Install or uninstall scrub integration for the selected agents."""
-    targets = list(agents)
-    if not targets:
-        if uninstall:
-            targets = list(SUPPORTED_AGENTS)
-        else:
-            targets = detect_agents(root) or ["opencode"]
-
-    installers = {
-        "opencode": install_opencode,
-        "claude": install_claude,
-        "cursor": install_cursor,
-        "codex": install_codex,
-    }
-    uninstallers = {
-        "opencode": uninstall_opencode,
-        "claude": uninstall_claude,
-        "cursor": uninstall_cursor,
-        "codex": uninstall_codex,
-    }
-
-    results: dict[str, list[str]] = {}
-    for agent in targets:
-        fn = uninstallers[agent] if uninstall else installers[agent]
-        results[agent] = fn(root)
-    return results
+def run_init(
+    root: Path,
+    uninstall: bool = False,
+    *,
+    settings: dict[str, Any] | None = None,
+) -> list[str]:
+    """Install or uninstall the OpenCode integration."""
+    if uninstall:
+        return uninstall_opencode(root)
+    effective = settings or load_settings(root)
+    return install_opencode(root, effective)

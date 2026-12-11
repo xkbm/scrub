@@ -8,6 +8,7 @@ import json
 import math
 import os
 import re
+import secrets
 import shutil
 import tempfile
 from dataclasses import dataclass, field
@@ -105,6 +106,9 @@ class ScrubConfig:
     entropy_threshold: float = 4.3
     existing_map: dict[str, str] | None = None
     allow: tuple[str, ...] = ()
+    placeholder_format: str = "<{category}_{index}>"
+    placeholder_mode: str = "indexed"
+    custom_rules: tuple[tuple[str, re.Pattern[str], int], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -135,8 +139,33 @@ def _shannon_entropy(value: str) -> float:
     return -sum((c / length) * math.log2(c / length) for c in counts.values())
 
 
-def _is_already_placeholder(value: str) -> bool:
-    return bool(re.fullmatch(r"<[A-Z_]+_\d+>", value))
+def _placeholder_regex(placeholder_format: str) -> re.Pattern[str]:
+    escaped = re.escape(placeholder_format)
+    escaped = escaped.replace(re.escape("{category}"), r"(?P<category>[A-Z][A-Z0-9_]*)")
+    escaped = escaped.replace(re.escape("{index}"), r"(?P<index>\d+)")
+    return re.compile(rf"^{escaped}$")
+
+
+_OPAQUE_PLACEHOLDER_RE = re.compile(r"^<[A-Z][A-Z0-9_]*_REDACTED_[0-9a-f]{24}>$")
+
+
+def _opaque_placeholder(category: str, original: str, mapping: dict[str, str]) -> str:
+    """Create an opaque, stable-per-run placeholder without exposing an index.
+
+    The token is random rather than derived from the secret. A fresh mapping is
+    used for every opaque run, so the same secret is consistent inside one
+    result but cannot be correlated across independently produced results.
+    """
+    for _ in range(64):
+        token = secrets.token_hex(12)
+        placeholder = f"<{category}_REDACTED_{token}>"
+        if placeholder not in mapping:
+            return placeholder
+    raise RuntimeError("Unable to allocate an opaque placeholder")
+
+
+def _is_already_placeholder(value: str, pattern: re.Pattern[str]) -> bool:
+    return bool(pattern.fullmatch(value))
 
 
 def load_allowlist(path: Path) -> tuple[str, ...]:
@@ -168,26 +197,36 @@ def scrub_text(text: str, config: ScrubConfig | None = None) -> ScrubResult:
             return any(fnmatch.fnmatchcase(val, pat) for pat in allow_globs)
         return False
 
+    placeholder_re = _placeholder_regex(cfg.placeholder_format)
     p_to_orig: dict[str, str] = dict(cfg.existing_map or {})
     orig_to_p: dict[str, str] = {v: k for k, v in p_to_orig.items()}
     counters: dict[str, int] = {}
     for p in p_to_orig:
-        m = re.fullmatch(r"<([A-Z_]+)_(\d+)>", p)
+        m = placeholder_re.fullmatch(p)
         if m:
-            cat, num = m.group(1), int(m.group(2))
+            cat, num = m.group("category"), int(m.group("index"))
             if num > counters.get(cat, 0):
                 counters[cat] = num
+    if cfg.placeholder_mode == "opaque":
+        # Opaque placeholders are intentionally not reusable across runs. They
+        # reveal category/context but never an ordinal or secret-derived token.
+        p_to_orig = {}
+        orig_to_p = {}
+        counters = {}
 
     def _get_placeholder(category: str, original: str) -> str:
         if original in orig_to_p:
             return orig_to_p[original]
-        idx = counters.get(category, 0) + 1
-        counters[category] = idx
-        placeholder = f"<{category}_{idx}>"
-        while placeholder in p_to_orig:
-            idx += 1
+        if cfg.placeholder_mode == "opaque":
+            placeholder = _opaque_placeholder(category, original, p_to_orig)
+        else:
+            idx = counters.get(category, 0) + 1
             counters[category] = idx
-            placeholder = f"<{category}_{idx}>"
+            placeholder = cfg.placeholder_format.format(category=category, index=idx)
+            while placeholder in p_to_orig:
+                idx += 1
+                counters[category] = idx
+                placeholder = cfg.placeholder_format.format(category=category, index=idx)
         p_to_orig[placeholder] = original
         orig_to_p[original] = placeholder
         return placeholder
@@ -207,11 +246,11 @@ def scrub_text(text: str, config: ScrubConfig | None = None) -> ScrubResult:
         acc_ends.insert(idx, end)
         return True
 
-    for category, pattern, group_idx in _RULES:
+    for category, pattern, group_idx in cfg.custom_rules + _RULES:
         for match in pattern.finditer(text):
             s, e = match.span(group_idx)
             val = match.group(group_idx)
-            if not val or _is_allowed(val) or _is_already_placeholder(val):
+            if not val or _is_allowed(val) or _is_already_placeholder(val, placeholder_re) or _OPAQUE_PLACEHOLDER_RE.fullmatch(val):
                 continue
             if category == "IP" and not cfg.strict and val in _SAFE_IPS:
                 continue
@@ -224,7 +263,7 @@ def scrub_text(text: str, config: ScrubConfig | None = None) -> ScrubResult:
         for match in _HIGH_ENTROPY_TOKEN_RE.finditer(text):
             s, e = match.span(0)
             val = match.group(0)
-            if _is_allowed(val) or _is_already_placeholder(val):
+            if _is_allowed(val) or _is_already_placeholder(val, placeholder_re) or _OPAQUE_PLACEHOLDER_RE.fullmatch(val):
                 continue
             has_digit = any(c.isdigit() for c in val)
             has_upper = any(c.isupper() for c in val)
