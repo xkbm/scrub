@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import bisect
+import fnmatch
 import json
 import math
 import os
@@ -30,6 +31,11 @@ _RULES: tuple[tuple[str, re.Pattern[str], int], ...] = (
         0,
     ),
     (
+        "AUTH_URL",
+        re.compile(r"\bhttps?://[^\s:/?#\"'<>]+:[^\s@\"'<>]+@[^\s\"'<>]+"),
+        0,
+    ),
+    (
         "JWT",
         re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b"),
         0,
@@ -42,6 +48,9 @@ _RULES: tuple[tuple[str, re.Pattern[str], int], ...] = (
             r"|rk_(?:live|test)_[A-Za-z0-9]{16,}"
             r"|gh[pousr]_[A-Za-z0-9]{24,}"
             r"|github_pat_[A-Za-z0-9_]{24,}"
+            r"|glpat-[A-Za-z0-9_-]{20,}"
+            r"|hf_[A-Za-z0-9]{24,}"
+            r"|npm_[A-Za-z0-9]{30,}"
             r"|AKIA[0-9A-Z]{16}"
             r"|xox[baprs]-[A-Za-z0-9-]{12,}"
             r"|AIza[0-9A-Za-z_-]{35}"
@@ -129,7 +138,7 @@ def _is_already_placeholder(value: str) -> bool:
 
 
 def load_allowlist(path: Path) -> tuple[str, ...]:
-    """Load exact allowlisted strings from a .scrubignore file (ignoring blanks and # comments)."""
+    """Load allowlist entries or glob patterns from a .scrubignore file."""
     if not path.is_file():
         return ()
     items: list[str] = []
@@ -147,7 +156,16 @@ def scrub_text(text: str, config: ScrubConfig | None = None) -> ScrubResult:
     if not text:
         return ScrubResult(text="", mapping=dict(cfg.existing_map or {}))
 
-    allow_set = frozenset(cfg.allow)
+    allow_exact = frozenset(a for a in cfg.allow if not any(c in a for c in "*?["))
+    allow_globs = tuple(a for a in cfg.allow if any(c in a for c in "*?["))
+
+    def _is_allowed(val: str) -> bool:
+        if val in allow_exact:
+            return True
+        if allow_globs:
+            return any(fnmatch.fnmatchcase(val, pat) for pat in allow_globs)
+        return False
+
     p_to_orig: dict[str, str] = dict(cfg.existing_map or {})
     orig_to_p: dict[str, str] = {v: k for k, v in p_to_orig.items()}
     counters: dict[str, int] = {}
@@ -191,7 +209,7 @@ def scrub_text(text: str, config: ScrubConfig | None = None) -> ScrubResult:
         for match in pattern.finditer(text):
             s, e = match.span(group_idx)
             val = match.group(group_idx)
-            if not val or val in allow_set or _is_already_placeholder(val):
+            if not val or _is_allowed(val) or _is_already_placeholder(val):
                 continue
             if category == "IP" and not cfg.strict and val in _SAFE_IPS:
                 continue
@@ -204,7 +222,7 @@ def scrub_text(text: str, config: ScrubConfig | None = None) -> ScrubResult:
         for match in _HIGH_ENTROPY_TOKEN_RE.finditer(text):
             s, e = match.span(0)
             val = match.group(0)
-            if val in allow_set or _is_already_placeholder(val):
+            if _is_allowed(val) or _is_already_placeholder(val):
                 continue
             has_digit = any(c.isdigit() for c in val)
             has_upper = any(c.isupper() for c in val)
