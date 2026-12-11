@@ -32,6 +32,21 @@ class TestEngine(unittest.TestCase):
         self.assertEqual(res.text.count("<IP_1>"), 2)
         self.assertEqual(res.text.count("<EMAIL_1>"), 2)
 
+    def test_redacts_http_auth_urls_and_modern_platform_tokens(self) -> None:
+        raw = (
+            "WEBHOOK=https://ci_bot:superPass99@hooks.acme.io/deploy\n"
+            "GITLAB=glpat-abcdefghijklmnop1234\n"
+            "HF=hf_abcdefghijklmnopqrstuvwxyz1234\n"
+            "NPM=npm_1234567890abcdefghijklmnopqrstuvwx\n"
+        )
+        res = scrub_text(raw)
+        self.assertNotIn("superPass99", res.text)
+        self.assertNotIn("glpat-", res.text)
+        self.assertNotIn("hf_abcdef", res.text)
+        self.assertNotIn("npm_123456", res.text)
+        self.assertIn("<AUTH_URL_1>", res.text)
+        self.assertEqual(res.total_redactions, 4)
+
     def test_redacts_multiline_private_key_and_windows_paths(self) -> None:
         raw = (
             "-----BEGIN RSA PRIVATE KEY-----\n"
@@ -74,16 +89,16 @@ class TestEngine(unittest.TestCase):
         self.assertNotIn("9fK2mP8xQ4vL7nR3zW6bY1cT5hJ0dG9sA", res.text)
         self.assertIn("<ENTROPY_1>", res.text)
 
-    def test_allowlist_and_scrubignore_preserve_safe_values(self) -> None:
+    def test_allowlist_and_scrubignore_with_wildcards(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             ignore_file = Path(tmp) / ".scrubignore"
-            ignore_file.write_text("# Safe internal IP\n10.0.0.1\n\ndev@example.com\n", encoding="utf-8")
+            ignore_file.write_text("# Safe internal subnet & test emails\n10.0.*\n*@example.com\n", encoding="utf-8")
             allow = load_allowlist(ignore_file)
-            self.assertEqual(allow, ("10.0.0.1", "dev@example.com"))
+            self.assertEqual(allow, ("10.0.*", "*@example.com"))
 
-            raw = "Connect 10.0.0.1 -> 192.168.1.50 as dev@example.com or admin@acme.com\n"
+            raw = "Connect 10.0.4.25 -> 192.168.1.50 as dev@example.com or admin@acme.com\n"
             res = scrub_text(raw, ScrubConfig(allow=allow))
-            self.assertIn("10.0.0.1", res.text)
+            self.assertIn("10.0.4.25", res.text)
             self.assertIn("dev@example.com", res.text)
             self.assertNotIn("192.168.1.50", res.text)
             self.assertNotIn("admin@acme.com", res.text)
