@@ -93,6 +93,7 @@ class ScrubConfig:
     entropy: bool = False
     entropy_threshold: float = 4.3
     existing_map: dict[str, str] | None = None
+    allow: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -127,12 +128,26 @@ def _is_already_placeholder(value: str) -> bool:
     return bool(re.fullmatch(r"<[A-Z_]+_\d+>", value))
 
 
+def load_allowlist(path: Path) -> tuple[str, ...]:
+    """Load exact allowlisted strings from a .scrubignore file (ignoring blanks and # comments)."""
+    if not path.is_file():
+        return ()
+    items: list[str] = []
+    for raw_line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        items.append(line)
+    return tuple(items)
+
+
 def scrub_text(text: str, config: ScrubConfig | None = None) -> ScrubResult:
     """Redact secrets and PII from text using consistent, reversible placeholders."""
     cfg = config or ScrubConfig()
     if not text:
         return ScrubResult(text="", mapping=dict(cfg.existing_map or {}))
 
+    allow_set = frozenset(cfg.allow)
     p_to_orig: dict[str, str] = dict(cfg.existing_map or {})
     orig_to_p: dict[str, str] = {v: k for k, v in p_to_orig.items()}
     counters: dict[str, int] = {}
@@ -176,7 +191,7 @@ def scrub_text(text: str, config: ScrubConfig | None = None) -> ScrubResult:
         for match in pattern.finditer(text):
             s, e = match.span(group_idx)
             val = match.group(group_idx)
-            if not val or _is_already_placeholder(val):
+            if not val or val in allow_set or _is_already_placeholder(val):
                 continue
             if category == "IP" and not cfg.strict and val in _SAFE_IPS:
                 continue
@@ -189,7 +204,7 @@ def scrub_text(text: str, config: ScrubConfig | None = None) -> ScrubResult:
         for match in _HIGH_ENTROPY_TOKEN_RE.finditer(text):
             s, e = match.span(0)
             val = match.group(0)
-            if _is_already_placeholder(val):
+            if val in allow_set or _is_already_placeholder(val):
                 continue
             has_digit = any(c.isdigit() for c in val)
             has_upper = any(c.isupper() for c in val)
