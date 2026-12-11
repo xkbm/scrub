@@ -47,6 +47,24 @@ class TestCLI(unittest.TestCase):
             self.assertEqual(code2, 0)
             self.assertEqual(restore_out.getvalue(), "Notify ops@corp.com about 10.9.8.7\n")
 
+    def test_directory_scan_skips_git_and_binary_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            (ws / ".git").mkdir()
+            (ws / ".git" / "config").write_text("email=ignored@git.local\n", encoding="utf-8")
+            (ws / "bin.dat").write_bytes(b"\x00\x01\x02secret=12345678")
+            (ws / "sub").mkdir()
+            (ws / "sub" / "app.env").write_text("API_TOKEN=secret_prod_987654\n", encoding="utf-8")
+
+            out_buf = io.StringIO()
+            err_buf = io.StringIO()
+            with redirect_stdout(out_buf), redirect_stderr(err_buf):
+                code = main(["--check", str(ws)])
+
+            self.assertEqual(code, 1)
+            self.assertIn("<SECRET_1>", out_buf.getvalue())
+            self.assertNotIn("ignored@git.local", out_buf.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
