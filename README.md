@@ -79,6 +79,29 @@ cat error.log | scrub -f json
 cat error.log | scrub -f md
 ```
 
+## Automatic Agent Setup (Install & Uninstall)
+
+Configure MCP + automatic secret guards in one command without overwriting your existing config:
+
+```bash
+# Auto-detect agents in the project (defaults to OpenCode)
+scrub init
+
+# Or target specific agents
+scrub init --opencode --claude --cursor --codex
+scrub init --all
+
+# Cleanly remove scrub from any or all agents
+scrub uninstall --all
+scrub uninstall --opencode
+```
+
+What `scrub init` configures:
+- **OpenCode (`opencode.json` + `.opencode/plugins/scrub-guard/index.ts`)**: registers `mcp.servers.scrub` (`codemode: false`), adds `permissions` rules blocking direct reads of `.env*`/`.scrub-map.json*`/`*.pem`/`*.key`, and installs a V2 `@opencode/plugin` guard that blocks sensitive reads in `execute.before` and scrubs `bash`/`read`/`grep` outputs in `execute.after`.
+- **Claude Code (`.mcp.json` + `.claude/settings.json`)**: registers MCP + `PreToolUse` / `UserPromptSubmit` hooks via `scrub hook claude`.
+- **Cursor (`.cursor/mcp.json` + `.cursor/hooks.json`)**: registers MCP + `beforeReadFile`, `beforeTabFileRead`, `preToolUse`, `beforeShellExecution`, and `beforeSubmitPrompt` with `failClosed: true`.
+- **Codex CLI (`.codex/hooks.json`)**: registers `PreToolUse` and `UserPromptSubmit` hooks (run `/hooks` inside Codex once to trust).
+
 ## MCP Setup
 
 Add `scrub` as a local `stdio` MCP server in **Claude Desktop**, **Cursor**, **OpenCode**, or **VS Code**:
