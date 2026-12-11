@@ -1,0 +1,255 @@
+"""Core secret & PII redaction engine with deterministic, reversible placeholders."""
+
+from __future__ import annotations
+
+import bisect
+import json
+import math
+import os
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+_SAFE_IPS = frozenset({"127.0.0.1", "0.0.0.0", "255.255.255.255"})
+
+# Each rule: (category_label, compiled_regex, value_group_index)
+_RULES: tuple[tuple[str, re.Pattern[str], int], ...] = (
+    (
+        "PRIVATE_KEY",
+        re.compile(
+            r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]+?-----END [A-Z0-9 ]*PRIVATE KEY-----"
+        ),
+        0,
+    ),
+    (
+        "DB_URL",
+        re.compile(
+            r"\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|redis|rediss|amqp|amqps)://"
+            r"[^\s:/?#\"'<>]+:[^\s@\"'<>]+@[^\s\"'<>]+"
+        ),
+        0,
+    ),
+    (
+        "JWT",
+        re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b"),
+        0,
+    ),
+    (
+        "API_KEY",
+        re.compile(
+            r"\b(?:"
+            r"sk[_-](?:proj-|ant-api\d+-|live_|test_)?[A-Za-z0-9_-]{20,}"
+            r"|rk_(?:live|test)_[A-Za-z0-9]{16,}"
+            r"|gh[pousr]_[A-Za-z0-9]{24,}"
+            r"|github_pat_[A-Za-z0-9_]{24,}"
+            r"|AKIA[0-9A-Z]{16}"
+            r"|xox[baprs]-[A-Za-z0-9-]{12,}"
+            r"|AIza[0-9A-Za-z_-]{35}"
+            r")\b"
+        ),
+        0,
+    ),
+    (
+        "BEARER",
+        re.compile(r"(?i)\bBearer\s+([A-Za-z0-9._~+/=-]{16,})"),
+        1,
+    ),
+    (
+        "SECRET",
+        re.compile(
+            r"(?i)(?:['\"]?(?:api_?key|secret(?:_?key)?|token|access_?token|refresh_?token|"
+            r"auth_?token|password|passwd|pwd|private_?key|client_?secret|webhook_?secret|"
+            r"signing_?secret|db_?pass(?:word)?)['\"]?)"
+            r"\s*(?:=|:)\s*['\"]?([^\s'\",;}{)(\[\]]{6,})['\"]?"
+        ),
+        1,
+    ),
+    (
+        "EMAIL",
+        re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"),
+        0,
+    ),
+    (
+        "HOME",
+        re.compile(r"(?:/Users/[A-Za-z0-9._-]+|/home/[A-Za-z0-9._-]+|[A-Za-z]:\\Users\\[A-Za-z0-9._-]+)"),
+        0,
+    ),
+    (
+        "IP",
+        re.compile(
+            r"\b(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}"
+            r"(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\b"
+        ),
+        0,
+    ),
+)
+
+_HIGH_ENTROPY_TOKEN_RE = re.compile(r"\b[A-Za-z0-9+/=_-]{28,}\b")
+
+
+@dataclass(frozen=True)
+class ScrubConfig:
+    strict: bool = False
+    entropy: bool = False
+    entropy_threshold: float = 4.3
+    existing_map: dict[str, str] | None = None
+
+
+@dataclass(frozen=True)
+class ScrubFinding:
+    category: str
+    placeholder: str
+    count: int
+
+
+@dataclass
+class ScrubResult:
+    text: str
+    mapping: dict[str, str] = field(default_factory=dict)  # placeholder -> original
+    findings: list[ScrubFinding] = field(default_factory=list)
+
+    @property
+    def total_redactions(self) -> int:
+        return sum(f.count for f in self.findings)
+
+
+def _shannon_entropy(value: str) -> float:
+    if not value:
+        return 0.0
+    length = len(value)
+    counts: dict[str, int] = {}
+    for ch in value:
+        counts[ch] = counts.get(ch, 0) + 1
+    return -sum((c / length) * math.log2(c / length) for c in counts.values())
+
+
+def _is_already_placeholder(value: str) -> bool:
+    return bool(re.fullmatch(r"<[A-Z_]+_\d+>", value))
+
+
+def scrub_text(text: str, config: ScrubConfig | None = None) -> ScrubResult:
+    """Redact secrets and PII from text using consistent, reversible placeholders."""
+    cfg = config or ScrubConfig()
+    if not text:
+        return ScrubResult(text="", mapping=dict(cfg.existing_map or {}))
+
+    p_to_orig: dict[str, str] = dict(cfg.existing_map or {})
+    orig_to_p: dict[str, str] = {v: k for k, v in p_to_orig.items()}
+    counters: dict[str, int] = {}
+    for p in p_to_orig:
+        m = re.fullmatch(r"<([A-Z_]+)_(\d+)>", p)
+        if m:
+            cat, num = m.group(1), int(m.group(2))
+            if num > counters.get(cat, 0):
+                counters[cat] = num
+
+    def _get_placeholder(category: str, original: str) -> str:
+        if original in orig_to_p:
+            return orig_to_p[original]
+        idx = counters.get(category, 0) + 1
+        counters[category] = idx
+        placeholder = f"<{category}_{idx}>"
+        while placeholder in p_to_orig:
+            idx += 1
+            counters[category] = idx
+            placeholder = f"<{category}_{idx}>"
+        p_to_orig[placeholder] = original
+        orig_to_p[original] = placeholder
+        return placeholder
+
+    # Collect non-overlapping spans using O(log N) interval lookup via bisect
+    spans: list[tuple[int, int, str, str]] = []
+    acc_starts: list[int] = []
+    acc_ends: list[int] = []
+
+    def _try_claim(start: int, end: int) -> bool:
+        idx = bisect.bisect_right(acc_starts, start)
+        if idx > 0 and acc_ends[idx - 1] > start:
+            return False
+        if idx < len(acc_starts) and acc_starts[idx] < end:
+            return False
+        acc_starts.insert(idx, start)
+        acc_ends.insert(idx, end)
+        return True
+
+    for category, pattern, group_idx in _RULES:
+        for match in pattern.finditer(text):
+            s, e = match.span(group_idx)
+            val = match.group(group_idx)
+            if not val or _is_already_placeholder(val):
+                continue
+            if category == "IP" and not cfg.strict and val in _SAFE_IPS:
+                continue
+            if category == "SECRET" and val.lower() in {"true", "false", "null", "none", "undefined"}:
+                continue
+            if _try_claim(s, e):
+                spans.append((s, e, category, val))
+
+    if cfg.entropy:
+        for match in _HIGH_ENTROPY_TOKEN_RE.finditer(text):
+            s, e = match.span(0)
+            val = match.group(0)
+            if _is_already_placeholder(val):
+                continue
+            has_digit = any(c.isdigit() for c in val)
+            has_upper = any(c.isupper() for c in val)
+            has_lower = any(c.islower() for c in val)
+            if (has_digit and has_upper and has_lower) and _shannon_entropy(val) >= cfg.entropy_threshold:
+                if _try_claim(s, e):
+                    spans.append((s, e, "ENTROPY", val))
+
+    if not spans:
+        return ScrubResult(text=text, mapping=p_to_orig, findings=[])
+
+    spans.sort(key=lambda item: item[0])
+
+    out_parts: list[str] = []
+    counts_by_placeholder: dict[str, tuple[str, int]] = {}
+    cursor = 0
+    for s, e, category, original in spans:
+        out_parts.append(text[cursor:s])
+        placeholder = _get_placeholder(category, original)
+        out_parts.append(placeholder)
+        prev_cat, prev_cnt = counts_by_placeholder.get(placeholder, (category, 0))
+        counts_by_placeholder[placeholder] = (prev_cat, prev_cnt + 1)
+        cursor = e
+    out_parts.append(text[cursor:])
+
+    findings = [
+        ScrubFinding(category=cat, placeholder=ph, count=cnt)
+        for ph, (cat, cnt) in counts_by_placeholder.items()
+    ]
+    return ScrubResult(text="".join(out_parts), mapping=p_to_orig, findings=findings)
+
+
+def restore_text(text: str, mapping: dict[str, str]) -> str:
+    """Restore placeholders in text back to their original values using mapping."""
+    if not text or not mapping:
+        return text
+    ordered = sorted(mapping.keys(), key=len, reverse=True)
+    pattern = re.compile("|".join(re.escape(k) for k in ordered))
+    return pattern.sub(lambda m: mapping[m.group(0)], text)
+
+
+def save_map(path: Path, mapping: dict[str, str]) -> None:
+    """Persist placeholder-to-original mapping locally with restrictive permissions."""
+    resolved = path.resolve()
+    resolved.parent.mkdir(parents=True, exist_ok=True)
+    resolved.write_text(
+        json.dumps({"version": 1, "mapping": mapping}, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    try:
+        os.chmod(resolved, 0o600)
+    except OSError:
+        pass
+
+
+def load_map(path: Path) -> dict[str, str]:
+    """Load a previously saved placeholder mapping file."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if isinstance(data, dict) and "mapping" in data and isinstance(data["mapping"], dict):
+        return {str(k): str(v) for k, v in data["mapping"].items()}
+    if isinstance(data, dict):
+        return {str(k): str(v) for k, v in data.items()}
+    raise ValueError(f"Invalid scrub map format in {path}")
