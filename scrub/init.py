@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -11,6 +12,7 @@ from typing import Any
 from .config import (
     ConfigError,
     apply_overrides,
+    global_config_path,
     load_settings,
     project_config_path,
     resolve_vault_path,
@@ -35,7 +37,7 @@ _OPENCODE_PLUGIN_TS = """\
 import { execFileSync } from "node:child_process"
 import { Plugin } from "@opencode/plugin"
 
-const SCRUB_ROOT = __SCRUB_ROOT__
+const SCRUB_ROOT: string | null = __SCRUB_ROOT__
 const SANITIZER = __SCRUB_SANITIZER__
 const POLICY = __SCRUB_POLICY__ as {
   blocked_paths: string[]
@@ -106,7 +108,7 @@ function scrubString(text: string): string {
         encoding: "utf8",
         timeout: SANITIZER === "broker" ? 30000 : 5000,
         maxBuffer: 16 * 1024 * 1024,
-        cwd: SCRUB_ROOT,
+        cwd: SCRUB_ROOT ?? process.cwd(),
       })
     } catch {
       // Try next runner
@@ -180,8 +182,11 @@ def _scrub_args(sanitizer: str) -> list[str]:
     return ["-m", ".scrub-map.json", "-q"]
 
 
-def _build_opencode_plugin_ts(root: Path, settings: dict[str, Any] | None = None) -> str:
-    effective = settings or load_settings(root)
+def _build_opencode_plugin_ts(
+    root: Path | None,
+    settings: dict[str, Any] | None = None,
+) -> str:
+    effective = settings or load_settings(root, include_project=root is not None)
     security = effective["security"]
     sanitizer = str(security.get("sanitizer", "local"))
     plugin_args = _scrub_args(sanitizer)
@@ -212,7 +217,7 @@ def _build_opencode_plugin_ts(root: Path, settings: dict[str, Any] | None = None
         _OPENCODE_PLUGIN_TS.replace("__SCRUB_CANDIDATES__", json.dumps(candidates, ensure_ascii=False))
         .replace("__SCRUB_POLICY__", json.dumps(policy, ensure_ascii=False))
         .replace("__SCRUB_SANITIZER__", json.dumps(sanitizer, ensure_ascii=False))
-        .replace("__SCRUB_ROOT__", json.dumps(str(root), ensure_ascii=False))
+        .replace("__SCRUB_ROOT__", json.dumps(str(root) if root is not None else None, ensure_ascii=False))
     )
 
 
@@ -258,10 +263,37 @@ def _cleanup_empty_json_or_dir(path: Path, stop_at: Path) -> None:
 
 # --- OpenCode ---
 
-def install_opencode(root: Path, settings: dict[str, Any] | None = None) -> list[str]:
+def opencode_global_dir() -> Path:
+    override = os.environ.get("OPENCODE_CONFIG_DIR")
+    if override and override.strip():
+        return Path(override).expanduser().resolve()
+    xdg = os.environ.get("XDG_CONFIG_HOME")
+    if xdg and xdg.strip():
+        return (Path(xdg).expanduser() / "opencode").resolve()
+    return (Path.home() / ".config" / "opencode").resolve()
+
+
+def _opencode_plugin_path(base: Path, *, global_mode: bool) -> Path:
+    if global_mode:
+        return base / "plugins" / "scrub-guard" / "index.ts"
+    return base / ".opencode" / "plugins" / "scrub-guard" / "index.ts"
+
+
+def install_opencode(
+    root: Path | None = None,
+    settings: dict[str, Any] | None = None,
+    *,
+    global_mode: bool | None = None,
+) -> list[str]:
+    is_global = (root is None) if global_mode is None else global_mode
+    base = opencode_global_dir() if is_global else Path(root).resolve()
     changed: list[str] = []
-    effective = settings or load_settings(root)
-    config_path = root / "opencode.jsonc" if (root / "opencode.jsonc").is_file() and not (root / "opencode.json").is_file() else root / "opencode.json"
+    effective = settings or load_settings(None if is_global else base, include_project=not is_global)
+    config_path = (
+        base / "opencode.jsonc"
+        if (base / "opencode.jsonc").is_file() and not (base / "opencode.json").is_file()
+        else base / "opencode.json"
+    )
     data = _read_json(config_path)
 
     mcp = data.setdefault("mcp", {})
@@ -291,19 +323,24 @@ def install_opencode(root: Path, settings: dict[str, Any] | None = None) -> list
             perms.append(dict(rule))
     data["permissions"] = perms
     _write_json(config_path, data)
-    changed.append(str(config_path.relative_to(root)))
+    changed.append(str(config_path) if is_global else str(config_path.relative_to(base)))
 
-    plugin_file = root / ".opencode" / "plugins" / "scrub-guard" / "index.ts"
+    plugin_file = _opencode_plugin_path(base, global_mode=is_global)
     plugin_file.parent.mkdir(parents=True, exist_ok=True)
-    plugin_file.write_text(_build_opencode_plugin_ts(root, effective), encoding="utf-8")
-    changed.append(str(plugin_file.relative_to(root)))
+    plugin_file.write_text(
+        _build_opencode_plugin_ts(None if is_global else base, effective),
+        encoding="utf-8",
+    )
+    changed.append(str(plugin_file) if is_global else str(plugin_file.relative_to(base)))
     return changed
 
 
-def uninstall_opencode(root: Path) -> list[str]:
+def uninstall_opencode(root: Path | None = None, *, global_mode: bool | None = None) -> list[str]:
+    is_global = (root is None) if global_mode is None else global_mode
+    base = opencode_global_dir() if is_global else Path(root).resolve()
     removed: list[str] = []
     for name in ("opencode.json", "opencode.jsonc"):
-        config_path = root / name
+        config_path = base / name
         if config_path.is_file():
             data = _read_json(config_path)
             modified = False
@@ -334,15 +371,29 @@ def uninstall_opencode(root: Path) -> list[str]:
 
             if modified:
                 _write_json(config_path, data)
-                _cleanup_empty_json_or_dir(config_path, root)
-                removed.append(name)
+                _cleanup_empty_json_or_dir(config_path, base)
+                removed.append(str(config_path) if is_global else name)
 
-    plugin_file = root / ".opencode" / "plugins" / "scrub-guard" / "index.ts"
+    plugin_file = _opencode_plugin_path(base, global_mode=is_global)
     if plugin_file.is_file():
         plugin_file.unlink()
-        removed.append(str(plugin_file.relative_to(root)))
-        _cleanup_empty_json_or_dir(plugin_file, root)
+        removed.append(str(plugin_file) if is_global else str(plugin_file.relative_to(base)))
+        _cleanup_empty_json_or_dir(plugin_file, base)
     return removed
+
+
+def ensure_global_config(*, secure: bool = False) -> Path:
+    """Create or update the global scrub config, preserving user customization."""
+    path = global_config_path()
+    if not path.is_file():
+        base = load_settings(include_project=False)
+        if secure:
+            base = apply_overrides(base, secure_overrides())
+        return write_config(path, base, force=True)
+    if secure:
+        merged = apply_overrides(load_settings(include_project=False), secure_overrides())
+        return write_config(path, merged, force=True)
+    return path
 
 
 def ensure_project_config(root: Path, *, secure: bool = False, force: bool = False) -> Path:
@@ -361,13 +412,15 @@ def ensure_project_config(root: Path, *, secure: bool = False, force: bool = Fal
 
 
 def run_init(
-    root: Path,
+    root: Path | None = None,
     uninstall: bool = False,
     *,
     settings: dict[str, Any] | None = None,
+    global_mode: bool | None = None,
 ) -> list[str]:
-    """Install or uninstall the OpenCode integration."""
+    """Install or uninstall the OpenCode integration (global by default)."""
+    is_global = (root is None) if global_mode is None else global_mode
     if uninstall:
-        return uninstall_opencode(root)
-    effective = settings or load_settings(root)
-    return install_opencode(root, effective)
+        return uninstall_opencode(None if is_global else root, global_mode=is_global)
+    effective = settings or load_settings(None if is_global else root, include_project=not is_global)
+    return install_opencode(None if is_global else root, effective, global_mode=is_global)

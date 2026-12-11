@@ -57,14 +57,17 @@ cat error.log | scrub -f md
 Configure the MCP server, permissions, and automatic `scrub-guard` plugin in one command without overwriting your existing `opencode.json`:
 
 ```bash
-# Standard mode
-scrub init --path /path/to/project
+# Install globally for OpenCode (recommended: works across all projects)
+scrub init
+scrub init --secure   # Secure broker mode (no plaintext map)
 
-# Secure broker mode (recommended for real secrets)
+# Or install only for a specific project
+scrub init --project
 scrub init --secure --path /path/to/project
 
-# Cleanly remove the integration (keeps your project config & vault)
-scrub uninstall --path /path/to/project
+# Cleanly remove the integration (global by default, or --project / --path)
+scrub uninstall
+scrub uninstall --project
 ```
 
 What `scrub init` configures:

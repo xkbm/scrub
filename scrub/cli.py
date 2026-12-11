@@ -35,7 +35,7 @@ from .config import (
 )
 from .crypto import VaultAuthError
 from .engine import load_allowlist, load_map, restore_text, save_map, scrub_text
-from .init import ensure_project_config, run_init
+from .init import ensure_global_config, ensure_project_config, run_init
 from .mcp import serve_stdio
 from .vault import Vault, VaultError, ensure_outside_workspace, parse_dotenv, write_example
 
@@ -338,23 +338,36 @@ def _run_sanitize() -> int:
 
 def _run_init(args: argparse.Namespace, force_uninstall: bool = False) -> int:
     uninstall = force_uninstall or getattr(args, "uninstall", False)
-    root = Path(args.path).resolve()
+    project_mode = bool(getattr(args, "project", False) or getattr(args, "path", None) is not None)
+    root = Path(args.path or ".").resolve() if project_mode else None
+
     if uninstall:
-        files = run_init(root, uninstall=True)
+        files = run_init(root, uninstall=True, global_mode=not project_mode)
+        scope = "opencode" if project_mode else "opencode (global)"
         if files:
-            print(f"[scrub] Removed opencode: {', '.join(files)}")
+            print(f"[scrub] Removed {scope}: {', '.join(files)}")
         else:
             print("[scrub] Nothing to remove.")
-        print("[scrub] Project config and vault were left untouched.")
+        print("[scrub] Config and vault were left untouched.")
         return 0
 
     secure = bool(getattr(args, "secure", False))
-    config_path = ensure_project_config(root, secure=secure)
-    settings = load_settings(root)
-    files = run_init(root, settings=settings)
-    print(f"[scrub] Configured opencode: {', '.join(files)}")
-    if config_path.is_file():
-        print(f"[scrub] Config: {config_path.relative_to(root)}")
+    if project_mode:
+        assert root is not None
+        config_path = ensure_project_config(root, secure=secure)
+        settings = load_settings(root)
+        files = run_init(root, settings=settings, global_mode=False)
+        print(f"[scrub] Configured opencode: {', '.join(files)}")
+        if config_path.is_file():
+            print(f"[scrub] Config: {config_path.relative_to(root)}")
+    else:
+        config_path = ensure_global_config(secure=secure)
+        settings = load_settings(include_project=False)
+        files = run_init(None, settings=settings, global_mode=True)
+        print(f"[scrub] Configured opencode (global): {', '.join(files)}")
+        if config_path.is_file():
+            print(f"[scrub] Config: {config_path}")
+
     if secure:
         print("[scrub] Secure mode enabled: the guard asks the broker to sanitize outputs.")
         print("[scrub] Next: `scrub vault init`, `scrub vault import .env`, then `scrub broker start`.")
@@ -423,7 +436,7 @@ def _build_mcp_parser() -> argparse.ArgumentParser:
 def _build_init_parser(prog: str = "scrub init", include_uninstall_flag: bool = True) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog=prog,
-        description="Install or uninstall the scrub MCP server and automatic secret guard for OpenCode.",
+        description="Install or uninstall the scrub MCP server and guard for OpenCode (global by default).",
     )
     parser.add_argument(
         "--opencode",
@@ -431,11 +444,16 @@ def _build_init_parser(prog: str = "scrub init", include_uninstall_flag: bool = 
         help="Target OpenCode (default; kept for compatibility).",
     )
     parser.add_argument(
+        "--project",
+        action="store_true",
+        help="Install or uninstall only in the current project instead of global OpenCode config.",
+    )
+    parser.add_argument(
         "--secure",
         action="store_true",
         help="Enable broker-backed sanitization, no plaintext map, and restore_to_file disabled.",
     )
-    parser.add_argument("--path", default=".", help="Project root directory (default: current directory).")
+    parser.add_argument("--path", default=None, help="Install or uninstall in a specific project directory.")
     if include_uninstall_flag:
         parser.add_argument("--uninstall", action="store_true", help="Remove the OpenCode integration.")
     return parser

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -48,7 +49,7 @@ class InitTests(unittest.TestCase):
             self.assertIn('ctx.tool.hook("execute.after"', plugin_src)
             self.assertIn(json.dumps(sys.executable), plugin_src)
             self.assertIn(json.dumps(str(root)), plugin_src)
-            self.assertIn("cwd: SCRUB_ROOT", plugin_src)
+            self.assertIn("cwd: SCRUB_ROOT ?? process.cwd()", plugin_src)
             self.assertIn("function scrubValue", plugin_src)
             self.assertIn("output withheld", plugin_src)
             self.assertNotIn('["bash", "shell", "read", "grep"]', plugin_src)
@@ -91,6 +92,56 @@ class InitTests(unittest.TestCase):
             plugin_src = plugin.read_text(encoding="utf-8")
             self.assertIn(json.dumps(win_python), plugin_src)
             self.assertNotIn("__SCRUB_CANDIDATES__", plugin_src)
+
+
+    def test_global_install_and_uninstall_by_default_and_project_flag(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            global_opencode = base / "global_opencode"
+            global_scrub_cfg = base / "global_scrub" / "config.json"
+            project_dir = base / "my_project"
+            project_dir.mkdir()
+
+            with mock.patch.dict(
+                os.environ,
+                {
+                    "OPENCODE_CONFIG_DIR": str(global_opencode),
+                    "SCRUB_CONFIG": str(global_scrub_cfg),
+                },
+            ):
+                # Default (no --project / --path) installs globally
+                self.assertEqual(main(["init"]), 0)
+                self.assertTrue((global_opencode / "opencode.json").is_file())
+                global_plugin = global_opencode / "plugins" / "scrub-guard" / "index.ts"
+                self.assertTrue(global_plugin.is_file())
+                plugin_src = global_plugin.read_text(encoding="utf-8")
+                self.assertIn("const SCRUB_ROOT: string | null = null", plugin_src)
+                self.assertIn("cwd: SCRUB_ROOT ?? process.cwd()", plugin_src)
+                self.assertFalse((project_dir / "opencode.json").exists())
+
+                # Global --secure updates global scrub config and sets broker sanitizer
+                self.assertEqual(main(["init", "--secure"]), 0)
+                cfg_data = json.loads(global_scrub_cfg.read_text(encoding="utf-8"))
+                self.assertEqual(cfg_data["security"]["sanitizer"], "broker")
+                self.assertIn('const SANITIZER = "broker"', global_plugin.read_text(encoding="utf-8"))
+
+                # Global uninstall removes global OpenCode integration
+                self.assertEqual(main(["uninstall"]), 0)
+                self.assertFalse((global_opencode / "opencode.json").exists())
+                self.assertFalse(global_plugin.exists())
+
+                # --project installs in current working directory only
+                old_cwd = os.getcwd()
+                try:
+                    os.chdir(project_dir)
+                    self.assertEqual(main(["init", "--project"]), 0)
+                    self.assertTrue((project_dir / "opencode.json").is_file())
+                    self.assertTrue((project_dir / ".opencode" / "plugins" / "scrub-guard" / "index.ts").is_file())
+                    self.assertFalse((global_opencode / "opencode.json").exists())
+                    self.assertEqual(main(["uninstall", "--project"]), 0)
+                    self.assertFalse((project_dir / "opencode.json").exists())
+                finally:
+                    os.chdir(old_cwd)
 
 
 if __name__ == "__main__":
