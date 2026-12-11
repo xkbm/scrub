@@ -1,5 +1,7 @@
 """Tests for reversible AI round-trip (scrub -> AI edit -> restore)."""
 
+import os
+import stat
 import tempfile
 import unittest
 from pathlib import Path
@@ -43,6 +45,37 @@ class TestRestore(unittest.TestCase):
         mapping = {f"<IP_{i}>": f"10.0.0.{i}" for i in range(1, 12)}
         restored = restore_text("a=<IP_1> b=<IP_10>", mapping)
         self.assertEqual(restored, "a=10.0.0.1 b=10.0.0.10")
+
+    def test_save_map_creates_backup_and_atomic_replace(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            map_file = Path(tmp) / ".scrub-map.json"
+            backup_file = Path(tmp) / ".scrub-map.json.bak"
+
+            save_map(map_file, {"<IP_1>": "10.1.1.10"})
+            self.assertFalse(backup_file.exists())
+
+            save_map(map_file, {"<IP_1>": "10.1.1.10", "<IP_2>": "10.1.1.20"})
+            self.assertTrue(backup_file.is_file())
+            self.assertEqual(load_map(backup_file), {"<IP_1>": "10.1.1.10"})
+            self.assertEqual(load_map(map_file), {"<IP_1>": "10.1.1.10", "<IP_2>": "10.1.1.20"})
+
+            leftover_tmps = [p for p in Path(tmp).iterdir() if p.name.endswith(".tmp")]
+            self.assertEqual(leftover_tmps, [])
+
+            if os.name == "posix":
+                self.assertEqual(stat.S_IMODE(map_file.stat().st_mode), 0o600)
+                self.assertEqual(stat.S_IMODE(backup_file.stat().st_mode), 0o600)
+
+    def test_load_map_recovers_from_backup_when_primary_corrupted(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            map_file = Path(tmp) / ".scrub-map.json"
+            save_map(map_file, {"<IP_1>": "10.1.1.10"})
+            save_map(map_file, {"<IP_1>": "10.1.1.10", "<IP_2>": "10.1.1.20"})
+
+            # Simulate interrupted/corrupted primary map
+            map_file.write_text('{"version": 1, "mapping": ', encoding="utf-8")
+            recovered = load_map(map_file)
+            self.assertEqual(recovered, {"<IP_1>": "10.1.1.10"})
 
 
 if __name__ == "__main__":
