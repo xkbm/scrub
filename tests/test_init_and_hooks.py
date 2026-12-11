@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from scrub.cli import main
 
@@ -145,6 +146,7 @@ class InitAndHooksTests(unittest.TestCase):
             self.assertIn('@opencode/plugin"', plugin_src)
             self.assertIn('ctx.tool.hook("execute.before"', plugin_src)
             self.assertIn('ctx.tool.hook("execute.after"', plugin_src)
+            self.assertIn(json.dumps(sys.executable), plugin_src)
 
             # Uninstall cleanly removes scrub while keeping user config
             self.assertEqual(main(["uninstall", "--opencode", "--path", str(root)]), 0)
@@ -174,6 +176,21 @@ class InitAndHooksTests(unittest.TestCase):
             self.assertFalse((root / ".claude").exists())
             self.assertFalse((root / ".cursor").exists())
             self.assertFalse((root / ".codex").exists())
+
+
+
+    def test_opencode_plugin_embeds_escaped_venv_python_on_windows(self) -> None:
+        win_python = r"C:\Users\matteo\Proyecto\.venv\Scripts\python.exe"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with mock.patch("scrub.init.shutil.which", return_value=None), mock.patch(
+                "scrub.init.sys.executable", win_python
+            ):
+                self.assertEqual(main(["init", "--opencode", "--path", str(root)]), 0)
+            plugin = root / ".opencode" / "plugins" / "scrub-guard" / "index.ts"
+            plugin_src = plugin.read_text(encoding="utf-8")
+            self.assertIn(json.dumps(win_python), plugin_src)
+            self.assertNotIn("__SCRUB_CANDIDATES__", plugin_src)
 
 
 if __name__ == "__main__":
