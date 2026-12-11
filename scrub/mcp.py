@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -30,7 +31,7 @@ _TOOLS = [
                 "allow": {
                     "type": "array",
                     "items": {"type": "string"},
-                    "description": "Optional list of exact values to keep unredacted.",
+                    "description": "Optional list of exact values or glob patterns to keep unredacted.",
                 },
                 "map_path": {
                     "type": "string",
@@ -52,7 +53,7 @@ _TOOLS = [
                 "allow": {
                     "type": "array",
                     "items": {"type": "string"},
-                    "description": "Optional list of exact values to keep unredacted.",
+                    "description": "Optional list of exact values or glob patterns to keep unredacted.",
                 },
                 "map_path": {
                     "type": "string",
@@ -72,6 +73,28 @@ _TOOLS = [
                 "map_path": {"type": "string", "description": "Path to local scrub map JSON file."},
             },
             "required": ["text", "map_path"],
+        },
+    },
+    {
+        "name": "restore_to_file",
+        "description": (
+            "Restore redacted placeholders using a local scrub map file and write the result "
+            "directly to a local file without returning secret values to the model context."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "text": {
+                    "type": "string",
+                    "description": "Sanitized text containing placeholders like <API_KEY_1>.",
+                },
+                "target_path": {
+                    "type": "string",
+                    "description": "Local file path where the restored content will be written.",
+                },
+                "map_path": {"type": "string", "description": "Path to local scrub map JSON file."},
+            },
+            "required": ["text", "target_path", "map_path"],
         },
     },
 ]
@@ -134,6 +157,32 @@ def _handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
         mapping = load_map(map_path)
         restored = restore_text(str(args["text"]), mapping)
         return {"content": [{"type": "text", "text": restored}]}
+
+    if name == "restore_to_file":
+        map_path = Path(str(args["map_path"]))
+        if not map_path.is_file():
+            return {
+                "isError": True,
+                "content": [{"type": "text", "text": f"Map file not found: {map_path}"}],
+            }
+        mapping = load_map(map_path)
+        raw_text = str(args["text"])
+        if raw_text and mapping:
+            ordered = sorted(mapping.keys(), key=len, reverse=True)
+            pattern = re.compile("|".join(re.escape(k) for k in ordered))
+            restored, restored_count = pattern.subn(lambda m: mapping[m.group(0)], raw_text)
+        else:
+            restored, restored_count = raw_text, 0
+        target_path = Path(str(args["target_path"]))
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        target_path.write_text(restored, encoding="utf-8")
+        payload = {
+            "status": "written",
+            "target_path": str(target_path),
+            "placeholders_restored": restored_count,
+            "bytes_written": len(restored.encode("utf-8")),
+        }
+        return {"content": [{"type": "text", "text": json.dumps(payload, indent=2, ensure_ascii=False)}]}
 
     return {
         "isError": True,
