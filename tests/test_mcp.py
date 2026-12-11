@@ -1,1 +1,148 @@
-IiIiVGVzdHMgZm9yIHRoZSB6ZXJvLWRlcGVuZGVuY3kgTUNQIHN0ZGlvIHNlcnZlci4iIiIKCmltcG9ydCBpbwppbXBvcnQganNvbgppbXBvcnQgdGVtcGZpbGUKaW1wb3J0IHVuaXR0ZXN0CmZyb20gcGF0aGxpYiBpbXBvcnQgUGF0aAoKZnJvbSBzY3J1Yi5tY3AgaW1wb3J0IHNlcnZlX3N0ZGlvCgoKY2xhc3MgVGVzdE1DUFNlcnZlcih1bml0dGVzdC5UZXN0Q2FzZSk6CiAgICBkZWYgdGVzdF9tY3BfaW5pdGlhbGl6ZV9saXN0X2FuZF9yb3VuZHRyaXBfdG9vbHMoc2VsZikgLT4gTm9uZToKICAgICAgICB3aXRoIHRlbXBmaWxlLlRlbXBvcmFyeURpcmVjdG9yeSgpIGFzIHRtcDoKICAgICAgICAgICAgbWFwX3BhdGggPSBzdHIoUGF0aCh0bXApIC8gIm1hcC5qc29uIikKICAgICAgICAgICAgc2FtcGxlX2ZpbGUgPSBQYXRoKHRtcCkgLyAic2FtcGxlLmVudiIKICAgICAgICAgICAgc2FtcGxlX2ZpbGUud3JpdGVfdGV4dCgiU1RSSVBFPXNrX2xpdmVfIiAiNTFIOHhZekFiQ2RFZkdoSWpLbE1uT3BRclN0VXZXeFl6XG4iLCBlbmNvZGluZz0idXRmLTgiKQoKICAgICAgICAgICAgcmVxdWVzdHMgPSBbCiAgICAgICAgICAgICAgICB7Impzb25ycGMiOiAiMi4wIiwgImlkIjogMSwgIm1ldGhvZCI6ICJpbml0aWFsaXplIiwgInBhcmFtcyI6IHsicHJvdG9jb2xWZXJzaW9uIjogIjIwMjQtMTEtMDUifX0sCiAgICAgICAgICAgICAgICB7Impzb25ycGMiOiAiMi4wIiwgIm1l\nZGhvZCI6ICJub3RpZmljYXRpb25zL2luaXRpYWxpemVkIn0sCiAgICAgICAgICAgICAgICB7Impzb25ycGMiOiAiMi4wIiwgImlkIjogMiwgIm1ldGhvZCI6ICJ0b29scy9saXN0In0sCiAgICAgICAgICAgICAgICB7CiAgICAgICAgICAgICAgICAgICAgImpzb25ycGMiOiAiMi4wIiwKICAgICAgICAgICAgICAgICAgICAiaWQiOiAzLAogICAgICAgICAgICAgICAgICAgICJtZXRob2QiOiAidG9vbHMvY2FsbCIsCiAgICAgICAgICAgICAgICAgICAgInBhcmFtcyI6IHsKICAgICAgICAgICAgICAgICAgICAgICAgIm5hbWUiOiAic2NydWJfdGV4dCIsCiAgICAgICAgICAgICAgICAgICAgICAgICJhcmd1bWVudHMiOiB7CiAgICAgICAgICAgICAgICAgICAgICAgICAgICAidGV4dCI6ICJ0b2tlbj1naHBfMTIzNDU2Nzg5MGFiY2RlZjEyMzQ1Njc4OTBhYmNkZWYxMjM0IGlwPTEwLjUuNS41IiwKICAgICAgICAgICAgICAgICAgICAgICAgICAgICJtYXBfcGF0aCI6IG1hcF9wYXRoLAogICAgICAgICAgICAgICAgICAgICAgICB9LAogICAgICAgICAgICAgICAgICAgIH0sCiAgICAgICAgICAgICAgICB9LAogICAgICAgICAgICAgICAgewogICAgICAgICAgICAgICAgICAgICJqc29ucnBjIjogIjIuMCIsCiAgICAgICAgICAgICAgICAgICAgImlkIjogNCwKICAgICAgICAgICAgICAgICAgICAibWV0aG9kIjogInRvb2xzL2NhbGwiLAogICAgICAgICAgICAgICAgICAgICJwYXJhbXMiOiB7CiAgICAgICAgICAgICAgICAgICAgICAgICJuYW1lIjogInNjcnViX2ZpbGUiLAogICAgICAgICAgICAgICAgICAgICAgICAiYXJndW1lbnRzIjogewogICAgICAgICAgICAgICAgICAgICAgICAgICAgInBhdGgiOiBzdHIoc2FtcGxlX2ZpbGUpLAogICAgICAgICAgICAgICAgICAgICAgICAgICAgIm1hcF9wYXRoIjogbWFwX3BhdGgsCiAgICAgICAgICAgICAgICAgICAgICAgIH0sCiAgICAgICAgICAgICAgICAgICAgfSwKICAgICAgICAgICAgICAgIH0sCiAgICAgICAgICAgICAgICB7CiAgICAgICAgICAgICAgICAgICAgImpzb25ycGMiOiAiMi4wIiwKICAgICAgICAgICAgICAgICAgICAiaWQiOiA1LAogICAgICAgICAgICAgICAgICAgICJtZXRob2QiOiAidG9vbHMvY2FsbCIsCiAgICAgICAgICAgICAgICAgICAgInBhcmFtcyI6IHsKICAgICAgICAgICAgICAgICAgICAgICAgIm5hbWUiOiAicmVzdG9yZV90ZXh0IiwKICAgICAgICAgICAgICAgICAgICAgICAgImFyZ3VtZW50cyI6IHsKICAgICAgICAgICAgICAgICAgICAgICAgICAgICJ0ZXh0IjogIlVzZSA8QVBJX0tFWV8xPiBhbmQgPEFQSV9LRVlfMj4gb24gPElQXzE+IiwKICAgICAgICAgICAgICAgICAgICAgICAgICAgICJtYXBf\ncGF0aCI6IG1hcF9wYXRoLAogICAgICAgICAgICAgICAgICAgICAgICB9LAogICAgICAgICAgICAgICAgICAgIH0sCiAgICAgICAgICAgICAgICB9LAogICAgICAgICAgICBdCiAgICAgICAgICAgIHN0ZGluX2J1ZiA9IGlvLlN0cmluZ0lPKCJcbiIuam9pbihqc29uLmR1bXBzKHIpIGZvciByIGluIHJlcXVlc3RzKSArICJcbiIpCiAgICAgICAgICAgIHN0ZG91dF9idWYgPSBpby5TdHJpbmdJTygpCgogICAgICAgICAgICBjb2RlID0gc2VydmVfc3RkaW8oc3RkaW49c3RkaW5fYnVmLCBzdGRvdXQ9c3Rkb3V0X2J1ZikKICAgICAgICAgICAgc2VsZi5hc3NlcnRFcXVhbChjb2RlLCAwKQoKICAgICAgICAgICAgcmVzcG9uc2VzID0gW2pzb24ubG9hZHMobGluZSkgZm9yIGxpbmUgaW4gc3Rkb3V0X2J1Zi5nZXR2YWx1ZSgpLnNwbGl0bGluZXMoKSBpZiBsaW5lLnN0cmlwKCldCiAgICAgICAgICAgIHNlbGYuYXNzZXJ0RXF1YWwobGVuKHJlc3BvbnNlcyksIDUpCiAgICAgICAgICAgIHNlbGYuYXNzZXJ0RXF1YWwocmVzcG9uc2VzWzBdWyJyZXN1bHQiXVsic2VydmVySW5mbyJdWyJuYW1lIl0sICJzY3J1YiIpCgogICAgICAgICAgICB0b29sX25hbWVzID0ge3RbIm5hbWUiXSBmb3IgdCBpbiByZXNwb25zZXNbMV1bInJlc3VsdCJdWyJ0b29scyJdfQogICAgICAgICAgICBzZWxmLmFzc2VydEVxdWFsKHRvb2xfbmFtZXMsIHsic2NydWJfdGV4dCIsICJzY3J1Yl9maWxlIiwgInJlc3RvcmVfdGV4dCIsICJyZXN0b3JlX3RvX2ZpbGUifSkKCiAgICAgICAgICAgIHNjcnViX3BheWxvYWQgPSBqc29uLmxvYWRzKHJlc3BvbnNlc1syXVsicmVzdWx0Il1bImNvbnRlbnQiXVswXVsidGV4dCJdKQogICAgICAgICAgICBzZWxmLmFzc2VydEVxdWFsKHNjcnViX3BheWxvYWRbInRvdGFsX3JlZGFjdGlvbnMiXSwgMikKICAgICAgICAgICAgc2VsZi5hc3NlcnROb3RJbigiZ2hwXzEyMzQ1Njc4OTBhYmNkZWYxMjM0NTY3ODkwYWJjZGVmMTIzNCIsIHNjcnViX3BheWxvYWRbInNhbml0aXplZF90ZXh0Il0pCgogICAgICAgICAgICBmaWxlX3BheWxvYWQgPSBqc29uLmxvYWRzKHJlc3BvbnNlc1szXVsicmVzdWx0Il1bImNvbnRlbnQiXVswXVsidGV4dCJdKQogICAgICAgICAgICBzZWxmLmFzc2VydEVxdWFsKGZpbGVfcGF5bG9hZFsidG90YWxfcmVkYWN0aW9ucyJdLCAxKQogICAgICAgICAgICBzZWxmLmFzc2VydEluKCI8QVBJX0tFWV8yPiIsIGZpbGVfcGF5bG9hZFsic2FuaXRpemVkX3RleHQiXSkKCiAgICAgICAgICAgIHJlc3RvcmVkX3RleHQgPSByZXNwb25zZXNbNF1bInJlc3VsdCJdWyJjb250ZW50Il1bMF1bInRleHQiXQogICAgICAgICAgICBzZWxmLmFzc2VydEVxdWFsKAogICAgICAgICAgICAgICAgcmVzdG9yZWRfdGV4dCwKICAgICAgICAgICAgICAgICJVc2UgZ2hwXzEyMzQ1Njc4OTBhYmNkZWYxMjM0NTY3ODkwYWJjZGVmMTIzNCBhbmQgc2tfbGl2ZV8iICI1MUg4eFl6QWJDZEVmR2hJaktsTW5PcFFyU3RVdld4WXogb24gMTAuNS41LjUiLAogICAgICAgICAgICApCgogICAgZGVmIHRlc3RfcmVzdG9yZV90b19maWxlX25ldmVyX2xlYWtzX3NlY3JldHNfdG9fbWNwX3Jlc3BvbnNlKHNlbGYpIC0+IE5vbmU6CiAgICAgICAgd2l0aCB0ZW1wZmlsZS5UZW1wb3JhcnlEaXJlY3RvcnkoKSBhcyB0bXA6CiAgICAgICAgICAgIG1hcF9wYXRoID0gc3RyKFBhdGgodG1wKSAvICJtYXAuanNvbiIpCiAgICAgICAgICAgIHNvdXJjZV9lbnYgPSBQYXRoKHRtcCkgLyAiLmVudiIKICAgICAgICAgICAgdGFyZ2V0X2VudiA9IFBhdGgodG1wKSAvICJvdXQiIC8gIi5lbnYuZml4ZWQiCiAgICAgICAgICAgIGFwaV9zZWNyZXQgPSAic2tfbGl2ZV8iICI1MUg4eFl6QWJDZEVmR2hJaktsTW5PcFFyU3RVdld4WXoiCiAgICAgICAgICAgIGRiX3NlY3JldCA9ICJwb3N0Z3JlczovL2FkbWluOnN1cGVyX3NlY3JldF9wd0BkYi5pbnRlcm5hbDo1NDMyL3Byb2QiCiAgICAgICAgICAgIHNvdXJjZV9lbnYud3JpdGVfdGV4dChmIkFQSV9LRVk9e2FwaV9zZWNyZXR9XG5EQVRBQkFTRV9VUkw9e2RiX3NlY3JldH1cbiIsIGVuY29kaW5nPSJ1dGYtOCIpCgogICAgICAgICAgICByZXF1ZXN0cyA9IFsKICAgICAgICAgICAgICAgIHsKICAgICAgICAgICAgICAgICAgICAianNvbnJwYyI6ICIyLjAiLAogICAgICAgICAgICAgICAgICAgICJpZCI6IDEsCiAgICAgICAgICAgICAgICAgICAgIm1ldGhvZCI6ICJ0b29scy9jYWxsIiwKICAgICAgICAgICAgICAgICAgICAicGFyYW1zIjogewogICAgICAgICAgICAgICAgICAgICAgICAibmFtZSI6ICJzY3J1Yl9maWxlIiwKICAgICAgICAgICAgICAgICAgICAgICAgImFyZ3VtZW50cyI6IHsicGF0aCI6IHN0cihzb3VyY2VfZW52KSwgIm1hcF9wYXRoIjogbWFwX3BhdGh9LAogICAgICAgICAgICAgICAgICAgIH0sCiAgICAgICAgICAgICAgICB9LAogICAgICAgICAgICAgICAgewogICAgICAgICAgICAgICAgICAgICJqc29ucnBjIjogIjIuMCIsCiAgICAgICAgICAgICAgICAgICAgImlkIjogMiwKICAgICAgICAgICAgICAgICAgICAibWV0aG9kIjogInRvb2xzL2NhbGwiLAogICAgICAgICAgICAgICAgICAgICJwYXJhbXMiOiB7CiAgICAgICAgICAgICAgICAgICAgICAgICJuYW1lIjogInJlc3RvcmVfdG9fZmlsZSIsCiAgICAgICAgICAgICAgICAgICAgICAgICJhcmd1bWVudHMiOiB7CiAgICAgICAgICAgICAgICAgICAgICAgICAgICAidGV4dCI6ICJBUElfS0VZPTxBUElfS0VZXzE+XG5EQVRBQkFTRV9VUkw9PERCX1VSTF8xPlxuUE9PTF9TSVpFPTEwXG4iLAogICAgICAgICAgICAgICAgICAgICAgICAgICAgInRhcmdldF9wYXRoIjogc3RyKHRhcmdldF9lbnYpLAogICAgICAgICAgICAgICAgICAgICAgICAgICAgIm1hcF9wYXRoIjogbWFwX3BhdGgsCiAgICAgICAgICAgICAgICAgICAgICAgIH0sCiAgICAgICAgICAgICAgICAgICAgfSwKICAgICAgICAgICAgICAgIH0sCiAgICAgICAgICAgIF0KICAgICAgICAgICAgc3RkaW5fYnVmID0gaW8uU3RyaW5nSU8oIlxuIi5qb2luKGpzb24uZHVtcHMocikgZm9yIHIgaW4gcmVxdWVzdHMpICsgIlxuIikKICAgICAgICAgICAgc3Rkb3V0X2J1ZiA9IGlvLlN0cmluZ0lPKCkKCiAgICAgICAgICAgIGNvZGUgPSBzZXJ2ZV9zdGRpbyhzdGRpbj1zdGRpbl9idWYsIHN0ZG91dD1zdGRvdXRfYnVmKQogICAgICAgICAgICBzZWxmLmFzc2VydEVxdWFsKGNvZGUsIDApCgogICAgICAgICAgICByZXNwb25zZXMgPSBbanNvbi5sb2FkcyhsaW5lKSBmb3IgbGluZSBpbiBzdGRvdXRfYnVmLmdldHZhbHVlKCkuc3BsaXRsaW5lcygpIGlmIGxpbmUuc3RyaXAoKV0KICAgICAgICAgICAgc2VsZi5hc3NlcnRFcXVhbChsZW4ocmVzcG9uc2VzKSwgMikKCiAgICAgICAgICAgICMgVmVyaWZ5IG5laXRoZXIgTUNQIHJlc3BvbnNlIGV4cG9zZXMgdGhlIHJlYWwgc2VjcmV0cyB0byB0aGUgbW9kZWwgY29udGV4dC4KICAgICAgICAgICAgcmF3X3Jlc3BvbnNlcyA9IHN0ZG91dF9idWYuZ2V0dmFsdWUoKQogICAgICAgICAgICBzZWxmLmFzc2VydE5vdEluKGFwaV9zZWNyZXQsIHJhd19yZXNwb25zZXMpCiAgICAgICAgICAgIHNlbGYuYXNzZXJ0Tm90SW4oZGJfc2VjcmV0LCByYXdfcmVzcG9uc2VzKQogICAgICAgICAgICBzZWxmLmFzc2VydE5vdEluKCJzdXBlcl9zZWNyZXRfcHciLCByYXdfcmVzcG9uc2VzKQoKICAgICAgICAgICAgcmVzdG9yZV9wYXlsb2FkID0ganNvbi5sb2FkcyhyZXNwb25zZXNbMV1bInJlc3VsdCJdWyJjb250ZW50Il1bMF1bInRleHQiXSkKICAgICAgICAgICAgc2VsZi5hc3NlcnRFcXVhbChyZXN0b3JlX3BheWxvYWRbInN0YXR1cyJdLCAid3JpdHRlbiIpCiAgICAgICAgICAgIHNlbGYuYXNzZXJ0RXF1YWwocmVzdG9yZV9wYXlsb2FkWyJwbGFjZWhvbGRlcnNfcmVzdG9yZWQiXSwgMikKICAgICAgICAgICAgc2VsZi5hc3NlcnRFcXVhbChyZXN0b3JlX3BheWxvYWRbInRhcmdldF9wYXRoIl0sIHN0cih0YXJnZXRfZW52KSkKCiAgICAgICAgICAgICMgVmVyaWZ5IHRoZSBmaWxlIG9uIGRpc2sgaGFzIHRoZSBleGFjdCByZXN0b3JlZCBzZWNyZXRzLgogICAgICAgICAgICBzZWxmLmFzc2VydEVxdWFsKAogICAgICAgICAgICAgICAgdGFyZ2V0X2Vudi5yZWFkX3RleHQoZW5jb2Rpbmc9InV0Zi04IiksCiAgICAgICAgICAgICAgICBmIkFQSV9LRVk9e2FwaV9zZWNyZXR9XG5EQVRBQkFTRV9VUkw9e2RiX3NlY3JldH1cblBPT0xfU0laRT0xMFxuIiwKICAgICAgICAgICAgKQoKCmlmIF9fbmFtZV9fID09ICJfX21haW5fXyI6CiAgICB1bml0dGVzdC5tYWluKCkK
+"""Tests for the zero-dependency MCP stdio server."""
+
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from scrub.mcp import serve_stdio
+
+
+class TestMCPServer(unittest.TestCase):
+    def test_mcp_initialize_list_and_roundtrip_tools(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            map_path = str(Path(tmp) / "map.json")
+            sample_file = Path(tmp) / "sample.env"
+            sample_file.write_text("STRIPE=sk_live_" "51H8xYzAbCdEfGhIjKlMnOpQrStUvWxYz\n", encoding="utf-8")
+
+            requests = [
+                {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}},
+                {"jsonrpc": "2.0", "method": "notifications/initialized"},
+                {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+                {
+                    "jsonrpc": "2.0",
+                    "id": 3,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "scrub_text",
+                        "arguments": {
+                            "text": "token=ghp_1234567890abcdef1234567890abcdef1234 ip=10.5.5.5",
+                            "map_path": map_path,
+                        },
+                    },
+                },
+                {
+                    "jsonrpc": "2.0",
+                    "id": 4,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "scrub_file",
+                        "arguments": {
+                            "path": str(sample_file),
+                            "map_path": map_path,
+                        },
+                    },
+                },
+                {
+                    "jsonrpc": "2.0",
+                    "id": 5,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "restore_text",
+                        "arguments": {
+                            "text": "Use <API_KEY_1> and <API_KEY_2> on <IP_1>",
+                            "map_path": map_path,
+                        },
+                    },
+                },
+            ]
+            stdin_buf = io.StringIO("\n".join(json.dumps(r) for r in requests) + "\n")
+            stdout_buf = io.StringIO()
+
+            code = serve_stdio(stdin=stdin_buf, stdout=stdout_buf)
+            self.assertEqual(code, 0)
+
+            responses = [json.loads(line) for line in stdout_buf.getvalue().splitlines() if line.strip()]
+            self.assertEqual(len(responses), 5)
+            self.assertEqual(responses[0]["result"]["serverInfo"]["name"], "scrub")
+
+            tool_names = {t["name"] for t in responses[1]["result"]["tools"]}
+            self.assertEqual(tool_names, {"scrub_text", "scrub_file", "restore_text", "restore_to_file"})
+
+            scrub_payload = json.loads(responses[2]["result"]["content"][0]["text"])
+            self.assertEqual(scrub_payload["total_redactions"], 2)
+            self.assertNotIn("ghp_1234567890abcdef1234567890abcdef1234", scrub_payload["sanitized_text"])
+
+            file_payload = json.loads(responses[3]["result"]["content"][0]["text"])
+            self.assertEqual(file_payload["total_redactions"], 1)
+            self.assertIn("<API_KEY_2>", file_payload["sanitized_text"])
+
+            restored_text = responses[4]["result"]["content"][0]["text"]
+            self.assertEqual(
+                restored_text,
+                "Use ghp_1234567890abcdef1234567890abcdef1234 and sk_live_" "51H8xYzAbCdEfGhIjKlMnOpQrStUvWxYz on 10.5.5.5",
+            )
+
+    def test_restore_to_file_never_leaks_secrets_to_mcp_response(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            map_path = str(Path(tmp) / "map.json")
+            source_env = Path(tmp) / ".env"
+            target_env = Path(tmp) / "out" / ".env.fixed"
+            api_secret = "sk_live_" "51H8xYzAbCdEfGhIjKlMnOpQrStUvWxYz"
+            db_secret = "postgres://admin:super_secret_pw@db.internal:5432/prod"
+            source_env.write_text(f"API_KEY={api_secret}\nDATABASE_URL={db_secret}\n", encoding="utf-8")
+
+            requests = [
+                {
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "scrub_file",
+                        "arguments": {"path": str(source_env), "map_path": map_path},
+                    },
+                },
+                {
+                    "jsonrpc": "2.0",
+                    "id": 2,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "restore_to_file",
+                        "arguments": {
+                            "text": "API_KEY=<API_KEY_1>\nDATABASE_URL=<DB_URL_1>\nPOOL_SIZE=10\n",
+                            "target_path": str(target_env),
+                            "map_path": map_path,
+                        },
+                    },
+                },
+            ]
+            stdin_buf = io.StringIO("\n".join(json.dumps(r) for r in requests) + "\n")
+            stdout_buf = io.StringIO()
+
+            code = serve_stdio(stdin=stdin_buf, stdout=stdout_buf)
+            self.assertEqual(code, 0)
+
+            responses = [json.loads(line) for line in stdout_buf.getvalue().splitlines() if line.strip()]
+            self.assertEqual(len(responses), 2)
+
+            # Verify neither MCP response exposes the real secrets to the model context.
+            raw_responses = stdout_buf.getvalue()
+            self.assertNotIn(api_secret, raw_responses)
+            self.assertNotIn(db_secret, raw_responses)
+            self.assertNotIn("super_secret_pw", raw_responses)
+
+            restore_payload = json.loads(responses[1]["result"]["content"][0]["text"])
+            self.assertEqual(restore_payload["status"], "written")
+            self.assertEqual(restore_payload["placeholders_restored"], 2)
+            self.assertEqual(restore_payload["target_path"], str(target_env))
+
+            # Verify the file on disk has the exact restored secrets.
+            self.assertEqual(
+                target_env.read_text(encoding="utf-8"),
+                f"API_KEY={api_secret}\nDATABASE_URL={db_secret}\nPOOL_SIZE=10\n",
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
