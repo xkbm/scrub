@@ -19,7 +19,13 @@ classifiers = [
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
 ]
+
+[project.urls]
+Homepage = "https://github.com/xkbm/scrub"
+Repository = "https://github.com/xkbm/scrub"
+Issues = "https://github.com/xkbm/scrub/issues"
 
 [project.scripts]
 scrub = "scrub.cli:main"
