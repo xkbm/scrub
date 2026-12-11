@@ -1,1 +1,263 @@
-IiIiQ29tbWFuZC1saW5lIGludGVyZmFjZSBmb3Igc2NydWIuIiIiCgpmcm9tIF9fZnV0dXJlX18gaW1wb3J0IGFubm90YXRpb25zCgppbXBvcnQgYXJncGFyc2UKaW1wb3J0IGpzb24KaW1wb3J0IHN5cwpmcm9tIHBhdGhsaWIgaW1wb3J0IFBhdGgKCmZyb20gLiBpbXBvcnQgX192ZXJzaW9uX18KZnJvbSAuZW5naW5lIGltcG9ydCBTY3J1YkNvbmZpZywgbG9hZF9hbGxvd2xpc3QsIGxvYWRfbWFwLCByZXN0b3JlX3RleHQsIHNhdmVfbWFwLCBzY3J1Yl90ZXh0CmZyb20gLmhvb2tzIGltcG9ydCBydW5faG9vawpmcm9tIC5pbml0IGltcG9ydCBTVVBQT1JURURfQUdFTlRTLCBydW5faW5pdApmcm9tIC5tY3AgaW1wb3J0IHNlcnZlX3N0ZGlvCgpfU0tJUF9ESVJTID0gZnJvemVuc2V0KHsiLmdpdCIsICJfX3B5Y2FjaGVfXyIsICIudmVudiIsICJ2ZW52IiwgIm5vZGVfbW9kdWxlcyIsICIucHl0ZXN0X2NhY2hlIn0pCgoKZGVmIF9pdGVyX3RhcmdldF9maWxlcyhwYXRoczogbGlzdFtzdHJdKSAtPiB0dXBsZVtsaXN0W1BhdGhdLCBsaXN0W3N0cl1dOgogICAgcmVzb2x2ZWRfZmlsZXM6IGxpc3RbUGF0aF0gPSBbXQogICAgbWlzc2luZzogbGlzdFtzdHJdID0gW10KICAgIGZvciBwX3N0ciBpbiBwYXRoczoKICAgICAgICBwID0gUGF0aChwX3N0cikKICAgICAgICBpZiBwLmlzX2ZpbGUoKToKICAgICAgICAgICAgcmVzb2x2ZWRfZmlsZXMuYXBwZW5kKHApCiAgICAgICAgZWxpZiBwLmlzX2RpcigpOgogICAgICAgICAgICBmb3IgY2hpbGQgaW4gc29ydGVkKHAucmdsb2IoIioiKSk6CiAgICAgICAgICAgICAgICBpZiBhbnkocGFydCBpbiBfU0tJUF9ESVJTIGZvciBwYXJ0IGluIGNoaWxkLnBhcnRzKToKICAgICAgICAgICAgICAgICAgICBjb250aW51ZQogICAgICAgICAgICAgICAgaWYgY2hpbGQuaXNfZmlsZSgpOgogICAgICAgICAgICAgICAgICAgIHJlc29sdmVkX2ZpbGVzLmFwcGVuZChjaGlsZCkKICAgICAgICBlbHNlOgogICAgICAgICAgICBtaXNzaW5nLmFwcGVuZChwX3N0cikKICAgIHJldHVybiByZXNvbHZlZF9maWxlcywgbWlzc2luZwoKCmRlZiBfcmVhZF9pbnB1dHMocGF0aHM6IGxpc3Rbc3RyXSkgLT4gdHVwbGVbc3RyLCBsaXN0W3N0cl1dOgogICAgaWYgbm90IHBhdGhzIG9yIHBhdGhzID09IFsiLSJdOgogICAgICAgIHJldHVybiBzeXMuc3RkaW4ucmVhZCgpLCBbXQogICAgZmlsZXMsIG1pc3NpbmcgPSBfaXRlcl90YXJnZXRfZmlsZXMocGF0aHMpCiAgICBpZiBtaXNzaW5nOgogICAgICAgIHJldHVybiAiIiwgbWlzc2luZwogICAgY2h1bmtzOiBsaXN0W3N0cl0gPSBbXQogICAgbXVsdGkgPSBsZW4oZmlsZXMpID4gMQogICAgZm9yIHAgaW4gZmlsZXM6CiAgICAgICAgcmF3X2J5dGVzID0gcC5yZWFkX2J5dGVzKCkKICAgICAgICBpZiBiIlx4MDAiIGluIHJhd19ieXRlc1s6ODE5Ml06CiAgICAgICAgICAgIGNvbnRpbnVlICAjIFNraXAgYmluYXJ5IGZpbGVzIGR1cmluZyBkaXJlY3Rvcnkgc2NhbnMKICAgICAgICBjb250ZW50ID0gcmF3X2J5dGVzLmRlY29kZSgidXRmLTgiLCBlcnJvcnM9InJlcGxhY2UiKQogICAgICAgIGlmIG11bHRpOgogICAgICAgICAgICBjaHVua3MuYXBwZW5kKGYiPT09IHtwfSA9PT1cbntjb250ZW50fSIpCiAgICAgICAgZWxzZToKICAgICAgICAgICAgY2h1bmtzLmFwcGVuZChjb250ZW50KQogICAgcmV0dXJuICJcbiIuam9pbihjaHVua3MpLCBbXQoKCmRlZiBfcnVuX3Jlc3RvcmUoYXJnczogYXJncGFyc2UuTmFtZXNwYWNlKSAtPiBpbnQ6CiAgICBtYXBfcGF0aCA9IFBhdGgoYXJncy5tYXApCiAgICBpZiBub3QgbWFwX3BhdGguaXNfZmlsZSgpOgogICAgICAgIHByaW50KGYic2NydWIgZXJyb3I6IG1hcCBmaWxlIG5vdCBmb3VuZDoge21hcF9wYXRofSIsIGZpbGU9c3lzLnN0ZGVycikKICAgICAgICByZXR1cm4gMgogICAgcmF3LCBtaXNzaW5nID0gX3JlYWRfaW5wdXRzKGFyZ3MuZmlsZXMpCiAgICBpZiBtaXNzaW5nOgogICAgICAgIHByaW50KGYic2NydWIgZXJyb3I6IGZpbGUocykgbm90IGZvdW5kOiB7JywgJy5qb2luKG1pc3NpbmcpfSIsIGZpbGU9c3lzLnN0ZGVycikKICAgICAgICByZXR1cm4gMgogICAgbWFwcGluZyA9IGxvYWRfbWFwKG1hcF9wYXRoKQogICAgc3lzLnN0ZG91dC53cml0ZShyZXN0b3JlX3RleHQocmF3LCBtYXBwaW5nKSkKICAgIHJldHVybiAwCgoKZGVmIF9ydW5fc2NydWIoYXJnczogYXJncGFyc2UuTmFtZXNwYWNlKSAtPiBpbnQ6CiAgICByYXcsIG1pc3NpbmcgPSBfcmVhZF9pbnB1dHMoYXJncy5maWxlcykKICAgIGlmIG1pc3Npbmc6CiAgICAgICAgcHJpbnQoZiJzY3J1YiBlcnJvcjogZmlsZShzKSBub3QgZm91bmQ6IHsnLCAnLmpvaW4obWlzc2luZyl9IiwgZmlsZT1zeXMuc3RkZXJyKQogICAgICAgIHJldHVybiAyCgogICAgZXhpc3Rpbmc6IGRpY3Rbc3RyLCBzdHJdIHwgTm9uZSA9IE5vbmUKICAgIG1hcF9wYXRoOiBQYXRoIHwgTm9uZSA9IFBhdGgoYXJncy5tYXApIGlmIGFyZ3MubWFwIGVsc2UgTm9uZQogICAgaWYgbWFwX3BhdGggaXMgbm90IE5vbmUgYW5kIG1hcF9wYXRoLmlzX2ZpbGUoKToKICAgICAgICBleGlzdGluZyA9IGxvYWRfbWFwKG1hcF9wYXRoKQoKICAgIGFsbG93X2l0ZW1zID0gbGlzdChsb2FkX2FsbG93bGlzdChQYXRoKCIuc2NydWJpZ25vcmUiKSkpICsgbGlzdChhcmdzLmFsbG93IG9yIFtdKQoKICAgIHJlcyA9IHNjcnViX3RleHQoCiAgICAgICAgcmF3LAogICAgICAgIFNjcnViQ29uZmlnKAogICAgICAgICAgICBzdHJpY3Q9YXJncy5zdHJpY3QsCiAgICAgICAgICAgIGVudHJvcHk9YXJncy5lbnRyb3B5LAogICAgICAgICAgICBleGlzdGluZ19tYXA9ZXhpc3RpbmcsCiAgICAgICAgICAgIGFsbG93PXR1cGxlKGFsbG93X2l0ZW1zKSwKICAgICAgICApLAogICAgKQoKICAgIGlmIG1hcF9wYXRoIGlzIG5vdCBOb25lIGFuZCByZXMubWFwcGluZzoKICAgICAgICBzYXZlX21hcChtYXBfcGF0aCwgcmVzLm1hcHBpbmcpCgogICAgaWYgYXJncy5mb3JtYXQgPT0gImpzb24iOgogICAgICAgIHBheWxvYWQgPSB7CiAgICAgICAgICAgICJ0b3RhbF9yZWRhY3Rpb25zIjogcmVzLnRvdGFsX3JlZGFjdGlvbnMsCiAgICAgICAgICAgICJmaW5kaW5ncyI6IFsKICAgICAgICAgICAgICAgIHsiY2F0ZWdvcnkiOiBmLmNhdGVnb3J5LCAicGxhY2Vob2xkZXIiOiBmLnBsYWNlaG9sZGVyLCAiY291bnQiOiBmLmNvdW50fQogICAgICAgICAgICAgICAgZm9yIGYgaW4gcmVzLmZpbmRpbmdzCiAgICAgICAgICAgIF0sCiAgICAgICAgICAgICJ0ZXh0IjogcmVzLnRleHQsCiAgICAgICAgfQogICAgICAgIHN5cy5zdGRvdXQud3JpdGUoanNvbi5kdW1wcyhwYXlsb2FkLCBpbmRlbnQ9MiwgZW5zdXJlX2FzY2lpPUZhbHNlKSArICJcbiIpCiAgICBlbGlmIGFyZ3MuZm9ybWF0ID09ICJtZCI6CiAgICAgICAgbGluZXMgPSBbCiAgICAgICAgICAgIGYiPCEtLSBzY3J1Yjoge3Jlcy50b3RhbF9yZWRhY3Rpb25zfSByZWRhY3Rpb24ocykgLS0+IiwKICAgICAgICAgICAgImBgYHRleHQiLAogICAgICAgICAgICByZXMudGV4dC5yc3RyaXAoIlxuIiksCiAgICAgICAgICAgICJgYGAiLAogICAgICAgIF0KICAgICAgICBpZiByZXMuZmluZGluZ3M6CiAgICAgICAgICAgIGxpbmVzLmFwcGVuZCgiIikKICAgICAgICAgICAgbGluZXMuYXBwZW5kKCJ8IFBsYWNlaG9sZGVyIHwgQ2F0ZWdvcnkgfCBDb3VudCB8IikKICAgICAgICAgICAgbGluZXMuYXBwZW5kKCJ8LS0tfC0tLXwtLS18IikKICAgICAgICAgICAgZm9yIGYgaW4gcmVzLmZpbmRpbmdzOgogICAgICAgICAgICAgICAgbGluZXMuYXBwZW5kKGYifCBge2YucGxhY2Vob2xkZXJ9YCB8IHtmLmNhdGVnb3J5fSB8IHtmLmNvdW50fSB8IikKICAgICAgICBzeXMuc3Rkb3V0LndyaXRlKCJcbiIuam9pbihsaW5lcykgKyAiXG4iKQogICAgZWxzZToKICAgICAgICBzeXMuc3Rkb3V0LndyaXRlKHJlcy50ZXh0KQogICAgICAgIGlmIG5vdCBhcmdzLnF1aWV0OgogICAgICAgICAgICBwcmludCgKICAgICAgICAgICAgICAgIGYiW3NjcnViXSB7cmVzLnRvdGFsX3JlZGFjdGlvbnN9IHJlZGFjdGlvbihzKSBhY3Jvc3Mge2xlbihyZXMuZmluZGluZ3MpfSB1bmlxdWUgc2VjcmV0L1BJSSBpdGVtKHMpLiIsCiAgICAgICAgICAgICAgICBmaWxlPXN5cy5zdGRlcnIsCiAgICAgICAgICAgICkKCiAgICBpZiBhcmdzLmNoZWNrIGFuZCByZXMudG90YWxfcmVkYWN0aW9ucyA+IDA6CiAgICAgICAgcmV0dXJuIDEKICAgIHJldHVybiAwCgoKZGVmIF9ydW5faW5pdChhcmdzOiBhcmdwYXJzZS5OYW1lc3BhY2UsIGZvcmNlX3VuaW5zdGFsbDogYm9vbCA9IEZhbHNlKSAtPiBpbnQ6CiAgICBzZWxlY3RlZDogbGlzdFtzdHJdID0gW10KICAgIGlmIGFyZ3MuYWxsOgogICAgICAgIHNlbGVjdGVkID0gbGlzdChTVVBQT1JURURfQUdFTlRTKQogICAgZWxzZToKICAgICAgICBmb3IgYWdlbnQgaW4gU1VQUE9SVEVEX0FHRU5UUzoKICAgICAgICAgICAgaWYgZ2V0YXR0cihhcmdzLCBhZ2VudCwgRmFsc2UpOgogICAgICAgICAgICAgICAgc2VsZWN0ZWQuYXBwZW5kKGFnZW50KQoKICAgIHVuaW5zdGFsbCA9IGZvcmNlX3VuaW5zdGFsbCBvciBnZXRhdHRyKGFyZ3MsICJ1bmluc3RhbGwiLCBGYWxzZSkKICAgIHJvb3QgPSBQYXRoKGFyZ3MucGF0aCkucmVzb2x2ZSgpCiAgICByZXN1bHRzID0gcnVuX2luaXQoc2VsZWN0ZWQsIHJvb3Q9cm9vdCwgdW5pbnN0YWxsPXVuaW5zdGFsbCkKCiAgICB2ZXJiID0gIlJlbW92ZWQiIGlmIHVuaW5zdGFsbCBlbHNlICJDb25maWd1cmVkIgogICAgYW55X2NoYW5nZWQgPSBGYWxzZQogICAgZm9yIGFnZW50LCBmaWxlcyBpbiByZXN1bHRzLml0ZW1zKCk6CiAgICAgICAgaWYgZmlsZXM6CiAgICAgICAgICAgIGFueV9jaGFuZ2VkID0gVHJ1ZQogICAgICAgICAgICBwcmludChmIltzY3J1Yl0ge3ZlcmJ9IHthZ2VudH06IHsnLCAnLmpvaW4oZmlsZXMpfSIpCiAgICBpZiBub3QgYW55X2NoYW5nZWQ6CiAgICAgICAgcHJpbnQoIltzY3J1Yl0gTm90aGluZyB0byByZW1vdmUuIiBpZiB1bmluc3RhbGwgZWxzZSAiW3NjcnViXSBObyBjaGFuZ2VzIG1hZGUuIikKICAgIGVsaWYgbm90IHVuaW5zdGFsbCBhbmQgImNvZGV4IiBpbiByZXN1bHRzIGFuZCByZXN1bHRzWyJjb2RleCJdOgogICAgICAgIHByaW50KCJbc2NydWJdIE5vdGU6IHJ1biBgL2hvb2tzYCBpbnNpZGUgQ29kZXggQ0xJIG9uY2UgdG8gdHJ1c3QgdGhlIG5ldyBwcm9qZWN0IGhvb2tzLiIpCiAgICByZXR1cm4gMAoKCmRlZiBidWlsZF9wYXJzZXIoKSAtPiBhcmdwYXJzZS5Bcmd1bWVudFBhcnNlcjoKICAgIHBhcnNlciA9IGFyZ3BhcnNlLkFyZ3VtZW50UGFyc2VyKAogICAgICAgIHByb2c9InNjcnViIiwKICAgICAgICBkZXNjcmlwdGlvbj0iQUktcmVhZHkgcmV2ZXJzaWJsZSBzZWNyZXQgJiBQSUkgc2FuaXRpemVyIGZvciBsb2dzLCBjb25maWdzLCBhbmQgY29kZS4iLAogICAgICAgIGVwaWxvZz0oCiAgICAgICAgICAgICJTdWJjb21tYW5kczpcbiIKICAgICAgICAgICAgIiAgc2NydWIgaW5pdCBbLS1vcGVuY29kZXwtLWNsYXVkZXwtLWN1cnNvcnwtLWNvZGV4fC0tYWxsXSAgSW5zdGFsbCBNQ1AgKyBhdXRvbWF0aWMgZ3VhcmRzXG4iCiAgICAgICAgICAgICIgIHNjcnViIHVuaW5zdGFsbCBbLi4uXSAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIFJlbW92ZSBzY3J1YiBpbnRlZ3JhdGlvbiBjbGVhbmx5XG4iCiAgICAgICAgICAgICIgIHNjcnViIHJlc3RvcmUgLW0gTUFQIFtmaWxlcy4uLl0gICAgICAgICAgICAgICAgICAgICAgICAgIFJlc3RvcmUgcGxhY2Vob2xkZXJzIGluIEFJIG91dHB1dFxuIgogICAgICAgICAgICAiICBzY3J1YiBtY3AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBTdGFydCB0aGUgYnVpbHQtaW4gTUNQIHN0ZGlvIHNlcnZlciIKICAgICAgICApLAogICAgICAgIGZvcm1hdHRlcl9jbGFzcz1hcmdwYXJzZS5SYXdEZXNjcmlwdGlvbkhlbHBGb3JtYXR0ZXIsCiAgICApCiAgICBwYXJzZXIuYWRkX2FyZ3VtZW50KCItViIsICItLXZlcnNpb24iLCBhY3Rpb249InZlcnNpb24iLCB2ZXJzaW9uPWYiJShwcm9nKXMge19fdmVyc2lvbl9ffSIpCiAgICBwYXJzZXIuYWRkX2FyZ3VtZW50KCItbSIsICItLW1hcCIsIGRlZmF1bHQ9Tm9uZSwgaGVscD0iTG9hZC9zYXZlIHJldmVyc2libGUgcGxhY2Vob2xkZXIgbWFwIEpTT04uIikKICAgIHBhcnNlci5hZGRfYXJndW1lbnQoIi1zIiwgIi0tc3RyaWN0IiwgYWN0aW9uPSJzdG9yZV90cnVlIiwgaGVscD0iQWxzbyByZWRhY3QgbG9vcGJhY2svemVybyBJUHMuIikKICAgIHBhcnNlci5hZGRfYXJndW1lbnQoIi1lIiwgIi0tZW50cm9weSIsIGFjdGlvbj0ic3RvcmVfdHJ1ZSIsIGhlbHA9IkFsc28gcmVkYWN0IGhpZ2gtZW50cm9weSB0b2tlbnMuIikKICAgIHBhcnNlci5hZGRfYXJndW1lbnQoCiAgICAgICAgIi1hIiwKICAgICAgICAiLS1hbGxvdyIsCiAgICAgICAgYWN0aW9uPSJhcHBlbmQiLAogICAgICAgIGRlZmF1bHQ9W10sCiAgICAgICAgaGVscD0iVmFsdWUgb3IgZ2xvYiBwYXR0ZXJuIHRvIGtlZXAgdW5yZWRhY3RlZCAocmVwZWF0YWJsZTsgYWxzbyBsb2FkcyAuc2NydWJpZ25vcmUpLiIsCiAgICApCiAgICBwYXJzZXIuYWRkX2FyZ3VtZW50KAogICAgICAgICItZiIsCiAgICAgICAgIi0tZm9ybWF0IiwKICAgICAgICBjaG9pY2VzPVsidGV4dCIsICJqc29uIiwgIm1kIl0sCiAgICAgICAgZGVmYXVsdD0idGV4dCIsCiAgICAgICAgaGVscD0iT3V0cHV0IGZvcm1hdCAoZGVmYXVsdDogdGV4dCkuIiwKICAgICkKICAgIHBhcnNlci5hZGRfYXJndW1lbnQoIi1jIiwgIi0tY2hlY2siLCBhY3Rpb249InN0b3JlX3RydWUiLCBoZWxwPSJFeGl0IDEgaWYgYW55IHNlY3JldC9QSUkgaXMgZm91bmQuIikKICAgIHBhcnNlci5hZGRfYXJndW1lbnQoIi1xIiwgIi0tcXVpZXQiLCBhY3Rpb249InN0b3JlX3RydWUiLCBoZWxwPSJTdXBwcmVzcyBzdGRlcnIgc3VtbWFyeS4iKQogICAgcGFyc2VyLmFkZF9hcmd1bWVudCgiZmlsZXMiLCBuYXJncz0iKiIsIGhlbHA9IkZpbGVzIG9yIGRpcmVjdG9yaWVzIHRvIHNhbml0aXplIChkZWZhdWx0cyB0byBzdGRpbikuIikKICAgIHJldHVybiBwYXJzZXIKCgpkZWYgX2J1aWxkX3Jlc3RvcmVfcGFyc2VyKCkgLT4gYXJncGFyc2UuQXJndW1lbnRQYXJzZXI6CiAgICBwYXJzZXIgPSBhcmdwYXJzZS5Bcmd1bWVudFBhcnNlcigKICAgICAgICBwcm9nPSJzY3J1YiByZXN0b3JlIiwKICAgICAgICBkZXNjcmlwdGlvbj0iUmVzdG9yZSBwbGFjZWhvbGRlcnMgaW4gQUktZ2VuZXJhdGVkIHRleHQgdXNpbmcgYSBsb2NhbCBtYXAgZmlsZS4iLAogICAgKQogICAgcGFyc2VyLmFkZF9hcmd1bWVudCgiLW0iLCAiLS1tYXAiLCByZXF1aXJlZD1UcnVlLCBoZWxwPSJQYXRoIHRvIGxvY2FsIHNjcnViIG1hcCBKU09OLiIpCiAgICBwYXJzZXIuYWRkX2FyZ3VtZW50KCJmaWxlcyIsIG5hcmdzPSIqIiwgaGVscD0iRmlsZXMgdG8gcmVzdG9yZSAoZGVmYXVsdHMgdG8gc3RkaW4pLiIpCiAgICByZXR1cm4gcGFyc2VyCgoKZGVmIF9idWlsZF9tY3BfcGFyc2VyKCkgLT4gYXJncGFyc2UuQXJndW1lbnRQYXJzZXI6CiAgICByZXR1cm4gYXJncGFyc2UuQXJndW1lbnRQYXJzZXIoCiAgICAgICAgcHJvZz0ic2NydWIgbWNwIiwKICAgICAgICBkZXNjcmlwdGlvbj0iU3RhcnQgdGhlIGJ1aWx0LWluIHplcm8tZGVwZW5kZW5jeSBNQ1Agc3RkaW8gc2VydmVyIGZvciBPcGVuQ29kZS9DbGF1ZGUvQ3Vyc29yLiIsCiAgICApCgoKZGVmIF9idWlsZF9pbml0X3BhcnNlcihwcm9nOiBzdHIgPSAic2NydWIgaW5pdCIsIGluY2x1ZGVfdW5pbnN0YWxsX2ZsYWc6IGJvb2wgPSBUcnVlKSAtPiBhcmdwYXJzZS5Bcmd1bWVudFBhcnNlcjoKICAgIHBhcnNlciA9IGFyZ3BhcnNlLkFyZ3VtZW50UGFyc2VyKAogICAgICAgIHByb2c9cHJvZywKICAgICAgICBkZXNjcmlwdGlvbj0iSW5zdGFsbCBvciB1bmluc3RhbGwgc2NydWIgTUNQICsgYXV0b21hdGljIHNlY3JldCBndWFyZHMgaW4gQUkgY29kaW5nIGFnZW50cy4iLAogICAgKQogICAgcGFyc2VyLmFkZF9hcmd1bWVudCgiLS1vcGVuY29kZSIsIGFjdGlvbj0ic3RvcmVfdHJ1ZSIsIGhlbHA9IlRhcmdldCBPcGVuQ29kZSAob3BlbmNvZGUuanNvbiArIFYyIHBsdWdpbikuIikKICAgIHBhcnNlci5hZGRfYXJndW1lbnQoIi0tY2xhdWRlIiwgYWN0aW9uPSJzdG9yZV90cnVlIiwgaGVscD0iVGFyZ2V0IENsYXVkZSBDb2RlICgubWNwLmpzb24gKyAuY2xhdWRlL3NldHRpbmdzLmpzb24pLiIpCiAgICBwYXJzZXIuYWRkX2FyZ3VtZW50KCItLWN1cnNvciIsIGFjdGlvbj0ic3RvcmVfdHJ1ZSIsIGhlbHA9IlRhcmdldCBDdXJzb3IgKC5jdXJzb3IvbWNwLmpzb24gKyAuY3Vyc29yL2hvb2tzLmpzb24pLiIpCiAgICBwYXJzZXIuYWRkX2FyZ3VtZW50KCItLWNvZGV4IiwgYWN0aW9uPSJzdG9yZV90cnVlIiwgaGVscD0iVGFyZ2V0IENvZGV4IENMSSAoLmNvZGV4L2hvb2tzLmpzb24pLiIpCiAgICBwYXJzZXIuYWRkX2FyZ3VtZW50KCItLWFsbCIsIGFjdGlvbj0ic3RvcmVfdHJ1ZSIsIGhlbHA9IlRhcmdldCBhbGwgc3VwcG9ydGVkIGFnZW50cy4iKQogICAgcGFyc2VyLmFkZF9hcmd1bWVudCgiLS1wYXRoIiwgZGVmYXVsdD0iLiIsIGhlbHA9IlByb2plY3Qgcm9vdCBkaXJlY3RvcnkgKGRlZmF1bHQ6IGN1cnJlbnQgZGlyZWN0b3J5KS4iKQogICAgaWYgaW5jbHVkZV91bmluc3RhbGxfZmxhZzoKICAgICAgICBwYXJzZXIuYWRkX2FyZ3VtZW50KCItLXVuaW5zdGFsbCIsIGFjdGlvbj0ic3RvcmVfdHJ1ZSIsIGhlbHA9IlJlbW92ZSBzY3J1YiBjb25maWd1cmF0aW9uIGZyb20gdGFyZ2V0IGFnZW50cy4iKQogICAgcmV0dXJuIHBhcnNlcgoKCmRlZiBfYnVpbGRfaG9va19wYXJzZXIoKSAtPiBhcmdwYXJzZS5Bcmd1bWVudFBhcnNlcjoKICAgIHBhcnNlciA9IGFyZ3BhcnNlLkFyZ3VtZW50UGFyc2VyKAogICAgICAgIHByb2c9InNjcnViIGhvb2siLAogICAgICAgIGRlc2NyaXB0aW9uPSJJbnRlcm5hbCBob29rIGhhbmRsZXIgaW52b2tlZCBieSBBSSBjb2RpbmcgYWdlbnRzLiIsCiAgICApCiAgICBwYXJzZXIuYWRkX2FyZ3VtZW50KCJhZ2VudCIsIGNob2ljZXM9WyJjbGF1ZGUiLCAiY3Vyc29yIiwgImNvZGV4Il0sIGhlbHA9IkFnZW50IGZvcm1hdC4iKQogICAgcmV0dXJuIHBhcnNlcgoKCmRlZiBtYWluKGFyZ3Y6IGxpc3Rbc3RyXSB8IE5vbmUgPSBOb25lKSAtPiBpbnQ6CiAgICBhcmdzX2xpc3QgPSBsaXN0KHN5cy5hcmd2WzE6XSBpZiBhcmd2IGlzIE5vbmUgZWxzZSBhcmd2KQoKICAgIGlmIGFyZ3NfbGlzdCBhbmQgYXJnc19saXN0WzBdID09ICJyZXN0b3JlIjoKICAgICAgICBhcmdzID0gX2J1aWxkX3Jlc3RvcmVfcGFyc2VyKCkucGFyc2VfYXJncyhhcmdzX2xpc3RbMTpdKQogICAgICAgIHJldHVybiBfcnVuX3Jlc3RvcmUoYXJncykKICAgIGlmIGFyZ3NfbGlzdCBhbmQgYXJnc19saXN0WzBdID09ICJtY3AiOgogICAgICAgIF9idWlsZF9tY3BfcGFyc2VyKCkucGFyc2VfYXJncyhhcmdzX2xpc3RbMTpdKQogICAgICAgIHJldHVybiBzZXJ2ZV9zdGRpbygpCiAgICBpZiBhcmdzX2xpc3QgYW5kIGFyZ3NfbGlzdFswXSA9PSAiaW5pdCI6CiAgICAgICAgYXJncyA9IF9idWlsZF9pbml0X3BhcnNlciKCJzY3J1YiBpbml0IiwgaW5jbHVkZV91bmluc3RhbGxfZmxhZz1UcnVlKS5wYXJzZV9hcmdzKGFyZ3NfbGlzdFsxOl0pCiAgICAgICAgcmV0dXJuIF9ydW5faW5pdChhcmdzLCBmb3JjZV91bmluc3RhbGw9RmFsc2UpCiAgICBpZiBhcmdzX2xpc3QgYW5kIGFyZ3NfbGlzdFswXSA9PSAidW5pbnN0YWxsIjoKICAgICAgICBhcmdzID0gX2J1aWxkX2luaXRfcGFyc2VyKCJzY3J1YiB1bmluc3RhbGwiLCBpbmNsdWRlX3VuaW5zdGFsbF9mbGFnPUZhbHNlKS5wYXJzZV9hcmdzKGFyZ3NfbGlzdFsxOl0pCiAgICAgICAgcmV0dXJuIF9ydW5faW5pdChhcmdzLCBmb3JjZV91bmluc3RhbGw9VHJ1ZSkKICAgIGlmIGFyZ3NfbGlzdCBhbmQgYXJnc19saXN0WzBdID09ICJob29rIjoKICAgICAgICBhcmdzID0gX2J1aWxkX2hvb2tfcGFyc2VyKCkucGFyc2VfYXJncyhhcmdzX2xpc3RbMTpdKQogICAgICAgIHJldHVybiBydW5faG9vayhhcmdzLmFnZW50KQoKICAgIGFyZ3MgPSBidWlsZF9wYXJzZXIoKS5wYXJzZV9hcmdzKGFyZ3NfbGlzdCkKICAgIHJldHVybiBfcnVuX3NjcnViKGFyZ3MpCgoKaWYgX19uYW1lX18gPT0gIl9fbWFpbl9fIjoKICAgIHN5cy5leGl0KG1haW4oKSkK
+"""Command-line interface for scrub."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from . import __version__
+from .engine import ScrubConfig, load_allowlist, load_map, restore_text, save_map, scrub_text
+from .hooks import run_hook
+from .init import SUPPORTED_AGENTS, run_init
+from .mcp import serve_stdio
+
+_SKIP_DIRS = frozenset({".git", "__pycache__", ".venv", "venv", "node_modules", ".pytest_cache"})
+
+
+def _iter_target_files(paths: list[str]) -> tuple[list[Path], list[str]]:
+    resolved_files: list[Path] = []
+    missing: list[str] = []
+    for p_str in paths:
+        p = Path(p_str)
+        if p.is_file():
+            resolved_files.append(p)
+        elif p.is_dir():
+            for child in sorted(p.rglob("*")):
+                if any(part in _SKIP_DIRS for part in child.parts):
+                    continue
+                if child.is_file():
+                    resolved_files.append(child)
+        else:
+            missing.append(p_str)
+    return resolved_files, missing
+
+
+def _read_inputs(paths: list[str]) -> tuple[str, list[str]]:
+    if not paths or paths == ["-"]:
+        return sys.stdin.read(), []
+    files, missing = _iter_target_files(paths)
+    if missing:
+        return "", missing
+    chunks: list[str] = []
+    multi = len(files) > 1
+    for p in files:
+        raw_bytes = p.read_bytes()
+        if b"\x00" in raw_bytes[:8192]:
+            continue  # Skip binary files during directory scans
+        content = raw_bytes.decode("utf-8", errors="replace")
+        if multi:
+            chunks.append(f"=== {p} ===\n{content}")
+        else:
+            chunks.append(content)
+    return "\n".join(chunks), []
+
+
+def _run_restore(args: argparse.Namespace) -> int:
+    map_path = Path(args.map)
+    if not map_path.is_file():
+        print(f"scrub error: map file not found: {map_path}", file=sys.stderr)
+        return 2
+    raw, missing = _read_inputs(args.files)
+    if missing:
+        print(f"scrub error: file(s) not found: {', '.join(missing)}", file=sys.stderr)
+        return 2
+    mapping = load_map(map_path)
+    sys.stdout.write(restore_text(raw, mapping))
+    return 0
+
+
+def _run_scrub(args: argparse.Namespace) -> int:
+    raw, missing = _read_inputs(args.files)
+    if missing:
+        print(f"scrub error: file(s) not found: {', '.join(missing)}", file=sys.stderr)
+        return 2
+
+    existing: dict[str, str] | None = None
+    map_path: Path | None = Path(args.map) if args.map else None
+    if map_path is not None and map_path.is_file():
+        existing = load_map(map_path)
+
+    allow_items = list(load_allowlist(Path(".scrubignore"))) + list(args.allow or [])
+
+    res = scrub_text(
+        raw,
+        ScrubConfig(
+            strict=args.strict,
+            entropy=args.entropy,
+            existing_map=existing,
+            allow=tuple(allow_items),
+        ),
+    )
+
+    if map_path is not None and res.mapping:
+        save_map(map_path, res.mapping)
+
+    if args.format == "json":
+        payload = {
+            "total_redactions": res.total_redactions,
+            "findings": [
+                {"category": f.category, "placeholder": f.placeholder, "count": f.count}
+                for f in res.findings
+            ],
+            "text": res.text,
+        }
+        sys.stdout.write(json.dumps(payload, indent=2, ensure_ascii=False) + "\n")
+    elif args.format == "md":
+        lines = [
+            f"<!-- scrub: {res.total_redactions} redaction(s) -->",
+            "```text",
+            res.text.rstrip("\n"),
+            "```",
+        ]
+        if res.findings:
+            lines.append("")
+            lines.append("| Placeholder | Category | Count |")
+            lines.append("|---|---|---|")
+            for f in res.findings:
+                lines.append(f"| `{f.placeholder}` | {f.category} | {f.count} |")
+        sys.stdout.write("\n".join(lines) + "\n")
+    else:
+        sys.stdout.write(res.text)
+        if not args.quiet:
+            print(
+                f"[scrub] {res.total_redactions} redaction(s) across {len(res.findings)} unique secret/PII item(s).",
+                file=sys.stderr,
+            )
+
+    if args.check and res.total_redactions > 0:
+        return 1
+    return 0
+
+
+def _run_init(args: argparse.Namespace, force_uninstall: bool = False) -> int:
+    selected: list[str] = []
+    if args.all:
+        selected = list(SUPPORTED_AGENTS)
+    else:
+        for agent in SUPPORTED_AGENTS:
+            if getattr(args, agent, False):
+                selected.append(agent)
+
+    uninstall = force_uninstall or getattr(args, "uninstall", False)
+    root = Path(args.path).resolve()
+    results = run_init(selected, root=root, uninstall=uninstall)
+
+    verb = "Removed" if uninstall else "Configured"
+    any_changed = False
+    for agent, files in results.items():
+        if files:
+            any_changed = True
+            print(f"[scrub] {verb} {agent}: {', '.join(files)}")
+    if not any_changed:
+        print("[scrub] Nothing to remove." if uninstall else "[scrub] No changes made.")
+    elif not uninstall and "codex" in results and results["codex"]:
+        print("[scrub] Note: run `/hooks` inside Codex CLI once to trust the new project hooks.")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="scrub",
+        description="AI-ready reversible secret & PII sanitizer for logs, configs, and code.",
+        epilog=(
+            "Subcommands:\n"
+            "  scrub init [--opencode|--claude|--cursor|--codex|--all]  Install MCP + automatic guards\n"
+            "  scrub uninstall [...]                                    Remove scrub integration cleanly\n"
+            "  scrub restore -m MAP [files...]                          Restore placeholders in AI output\n"
+            "  scrub mcp                                                Start the built-in MCP stdio server"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument("-V", "--version", action="version", version=f"%(prog)s {__version__}")
+    parser.add_argument("-m", "--map", default=None, help="Load/save reversible placeholder map JSON.")
+    parser.add_argument("-s", "--strict", action="store_true", help="Also redact loopback/zero IPs.")
+    parser.add_argument("-e", "--entropy", action="store_true", help="Also redact high-entropy tokens.")
+    parser.add_argument(
+        "-a",
+        "--allow",
+        action="append",
+        default=[],
+        help="Value or glob pattern to keep unredacted (repeatable; also loads .scrubignore).",
+    )
+    parser.add_argument(
+        "-f",
+        "--format",
+        choices=["text", "json", "md"],
+        default="text",
+        help="Output format (default: text).",
+    )
+    parser.add_argument("-c", "--check", action="store_true", help="Exit 1 if any secret/PII is found.")
+    parser.add_argument("-q", "--quiet", action="store_true", help="Suppress stderr summary.")
+    parser.add_argument("files", nargs="*", help="Files or directories to sanitize (defaults to stdin).")
+    return parser
+
+
+def _build_restore_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="scrub restore",
+        description="Restore placeholders in AI-generated text using a local map file.",
+    )
+    parser.add_argument("-m", "--map", required=True, help="Path to local scrub map JSON.")
+    parser.add_argument("files", nargs="*", help="Files to restore (defaults to stdin).")
+    return parser
+
+
+def _build_mcp_parser() -> argparse.ArgumentParser:
+    return argparse.ArgumentParser(
+        prog="scrub mcp",
+        description="Start the built-in zero-dependency MCP stdio server for OpenCode/Claude/Cursor.",
+    )
+
+
+def _build_init_parser(prog: str = "scrub init", include_uninstall_flag: bool = True) -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog=prog,
+        description="Install or uninstall scrub MCP + automatic secret guards for AI coding agents.",
+    )
+    parser.add_argument("--opencode", action="store_true", help="Target OpenCode (opencode.json + V2 plugin).")
+    parser.add_argument("--claude", action="store_true", help="Target Claude Code (.mcp.json + .claude/settings.json).")
+    parser.add_argument("--cursor", action="store_true", help="Target Cursor (.cursor/mcp.json + .cursor/hooks.json).")
+    parser.add_argument("--codex", action="store_true", help="Target Codex CLI (.codex/hooks.json).")
+    parser.add_argument("--all", action="store_true", help="Target all supported agents.")
+    parser.add_argument("--path", default=".", help="Project root directory (default: current directory).")
+    if include_uninstall_flag:
+        parser.add_argument("--uninstall", action="store_true", help="Remove scrub configuration from target agents.")
+    return parser
+
+
+def _build_hook_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="scrub hook",
+        description="Internal hook handler invoked by AI coding agents.",
+    )
+    parser.add_argument("agent", choices=["claude", "cursor", "codex"], help="Agent format.")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args_list = list(sys.argv[1:] if argv is None else argv)
+
+    if args_list and args_list[0] == "restore":
+        args = _build_restore_parser().parse_args(args_list[1:])
+        return _run_restore(args)
+    if args_list and args_list[0] == "mcp":
+        _build_mcp_parser().parse_args(args_list[1:])
+        return serve_stdio()
+    if args_list and args_list[0] == "init":
+        args = _build_init_parser("scrub init", include_uninstall_flag=True).parse_args(args_list[1:])
+        return _run_init(args, force_uninstall=False)
+    if args_list and args_list[0] == "uninstall":
+        args = _build_init_parser("scrub uninstall", include_uninstall_flag=False).parse_args(args_list[1:])
+        return _run_init(args, force_uninstall=True)
+    if args_list and args_list[0] == "hook":
+        args = _build_hook_parser().parse_args(args_list[1:])
+        return run_hook(args.agent)
+
+    args = build_parser().parse_args(args_list)
+    return _run_scrub(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
