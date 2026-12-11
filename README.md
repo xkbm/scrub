@@ -112,7 +112,7 @@ Measured on **30,000 log lines (4.01 MB)** with 60,000 redactions via `benchmark
 git clone https://github.com/xkbm/scrub.git
 cd scrub
 python3 -m unittest discover -s tests -v
-python3 benchmark/bench_scrub.py
+python3 benchmarks/bench_scrub.py
 ```
 
 ## License
