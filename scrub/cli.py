@@ -11,23 +11,45 @@ from . import __version__
 from .engine import ScrubConfig, load_allowlist, load_map, restore_text, save_map, scrub_text
 from .mcp import serve_stdio
 
+_SKIP_DIRS = frozenset({".git", "__pycache__", ".venv", "venv", "node_modules", ".pytest_cache"})
+
+
+def _iter_target_files(paths: list[str]) -> tuple[list[Path], list[str]]:
+    resolved_files: list[Path] = []
+    missing: list[str] = []
+    for p_str in paths:
+        p = Path(p_str)
+        if p.is_file():
+            resolved_files.append(p)
+        elif p.is_dir():
+            for child in sorted(p.rglob("*")):
+                if any(part in _SKIP_DIRS for part in child.parts):
+                    continue
+                if child.is_file():
+                    resolved_files.append(child)
+        else:
+            missing.append(p_str)
+    return resolved_files, missing
+
 
 def _read_inputs(paths: list[str]) -> tuple[str, list[str]]:
     if not paths or paths == ["-"]:
         return sys.stdin.read(), []
+    files, missing = _iter_target_files(paths)
+    if missing:
+        return "", missing
     chunks: list[str] = []
-    missing: list[str] = []
-    for p_str in paths:
-        p = Path(p_str)
-        if not p.is_file():
-            missing.append(p_str)
-            continue
-        content = p.read_text(encoding="utf-8", errors="replace")
-        if len(paths) > 1:
-            chunks.append(f"=== {p_str} ===\n{content}")
+    multi = len(files) > 1
+    for p in files:
+        raw_bytes = p.read_bytes()
+        if b"\x00" in raw_bytes[:8192]:
+            continue  # Skip binary files during directory scans
+        content = raw_bytes.decode("utf-8", errors="replace")
+        if multi:
+            chunks.append(f"=== {p} ===\n{content}")
         else:
             chunks.append(content)
-    return "\n".join(chunks), missing
+    return "\n".join(chunks), []
 
 
 def _run_restore(args: argparse.Namespace) -> int:
@@ -110,7 +132,7 @@ def _run_scrub(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="scrub",
-        description="AI-ready reversible secret & PII sanitizer for logs, configs, and code.",
+       description="AI-ready reversible secret & PII sanitizer for logs, configs, and code.",
         epilog=(
             "Subcommands:\n"
             "  scrub restore -m MAP [files...]   Restore placeholders in AI output\n"
@@ -127,18 +149,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--allow",
         action="append",
         default=[],
-        help="Exact value to keep unredacted (repeatable; also loads .scrubignore).",
+        help="Value or glob pattern to keep unredacted (repeatable; also loads .scrubignore).",
     )
-    parser.add_argument(
-        "-f",
-        "--format",
-        choices=["text", "json", "md"],
-        default="text",
-        help="Output format (default: text).",
-    )
+    parser.add_argument("-f", "--format", choices=["text", "json", "md"], default="text", help="Output format (default: text).")
     parser.add_argument("-c", "--check", action="store_true", help="Exit 1 if any secret/PII is found.")
     parser.add_argument("-q", "--quiet", action="store_true", help="Suppress stderr summary.")
-    parser.add_argument("files", nargs="*", help="Files to sanitize (defaults to stdin).")
+    parser.add_argument("files", nargs="*", help="Files or directories to sanitize (defaults to stdin).")
     return parser
 
 
