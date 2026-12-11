@@ -1,15 +1,60 @@
 # scrub
 
-**AI-ready, reversible secret & PII sanitizer** for logs, `.env` files, JSON payloads, stacktraces, and code—with a **built-in zero-dependency MCP server**.
+[![CI](https://github.com/xkbm/scrub/actions/workflows/ci.yml/badge.svg)](https://github.com/xkbm/scrub/actions/workflows/ci.yml)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
+[![Zero Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](#why-scrub)
+[![MCP Ready](https://img.shields.io/badge/MCP-stdio%20server-purple.svg)](#mcp-setup)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-Before pasting production logs or configs into **OpenCode, Claude, ChatGPT, or Cursor**, run them through `scrub`. It replaces secrets, tokens, DB URLs, emails, IPs, and user home paths with **deterministic, consistent placeholders** (`<TOKEN_1>`, `<IP_1>`, `<DB_URL_1>`) so the AI can still debug relationships—and lets you **restore** your real values locally when the AI gives you a fix.
+**Stop pasting production secrets into LLMs.**
+`scrub` is a zero-dependency, offline **reversible secret & PII sanitizer** for logs, `.env` files, JSON payloads, and stacktraces—with a **built-in MCP stdio server** for Claude Desktop, Cursor, OpenCode, and VS Code.
+
+Instead of destroying context with `***`, `scrub` replaces sensitive values with **deterministic, consistent placeholders** (`<IP_1>`, `<EMAIL_1>`, `<DB_URL_1>`, `<SECRET_1>`) so an AI can still trace relationships across files—and lets you **restore** your real values locally with one command.
+
+## See It in Action
+
+**1. Raw log on your machine:**
+```text
+2026-12-11T00:25:00Z ERROR auth failed for alice@acme.com from 192.168.10.42
+DB=postgres://admin:S3cr3tPass!@10.0.0.15:5432/prod
+API_KEY=my_prod_secret_9f8a7b6c5d
+PATH=/Users/kbm/proyectos/api/server.py
+```
+
+**2. What `scrub --map .scrub-map.json` sends to the AI:**
+```text
+2026-12-11T00:25:00Z ERROR auth failed for <EMAIL_1> from <IP_1>
+DB=<DB_URL_1>
+API_KEY=<SECRET_1>
+PATH=<HOME_1>/proyectos/api/server.py
+```
+
+**3. AI replies with placeholders -> `scrub restore --map .scrub-map.json` restores your exact values locally.**
 
 ## Why `scrub`?
 
-- **Consistent & structure-preserving:** The same IP or token gets the same placeholder across a file or session, and key names (`DATABASE_PASSWORD=<SECRET_1>`) stay intact.
-- **Reversible AI round-trip (`--map` + `restore`):** Sanitize locally -> ask AI -> restore real values into the AI's patch with `scrub restore`.
-- **100% AI-native (`scrub mcp`):** Zero-dependency Model Context Protocol (MCP) stdio server exposing `scrub_text`, `scrub_file`, and `restore_text` to OpenCode, Claude Desktop, and Cursor.
-- **Zero dependencies, 100% offline:** Pure Python 3.10+ standard library. Your secrets never leave your machine.
+| Feature | `scrub` | `***` Masking | Manual Redaction |
+|---|---|---|---|
+| **Reversible round-trip (`restore`)** | Yes | No | No |
+| **Consistent IDs across files** | `<IP_1>` stays `<IP_1>` | Everything looks identical | Error-prone |
+| **Native MCP Server (`scrub mcp`)** | Built-in (`stdio`) | No | No |
+| **Zero dependencies / 100% offline** | Pure Python stdlib | Varies | Manual |
+| **Allowlist (`--allow` / `.scrubignore`)** | Yes | Rarely | Manual |
+
+## Install
+
+Run directly with `uvx` or install globally with `pipx` / `pip`:
+
+```bash
+# Run instantly without installing
+uvx --from git+https://github.com/xkbm/scrub.git scrub --help
+
+# Install CLI globally
+pipx install git+https://github.com/xkbm/scrub.git
+
+# Or with pip
+pip install git+https://github.com/xkbm/scrub.git
+```
 
 ## Quick Start
 
@@ -17,40 +62,57 @@ Before pasting production logs or configs into **OpenCode, Claude, ChatGPT, or C
 # Pipe logs directly
 cat error.log | scrub
 
-# Sanitize with a local reversible map
+# Sanitize with a local reversible map (saved with chmod 600)
 scrub .env app.log --map .scrub-map.json > safe_for_ai.txt
 
-# Restore placeholders in an AI-generated fix
+# Restore placeholders in an AI-generated patch
 scrub restore --map .scrub-map.json ai_patch.txt
+
+# Keep specific safe values unredacted (or put them in .scrubignore)
+scrub app.log --allow 10.0.0.1 --allow dev@example.com
 
 # CI / pre-commit secret check (exits 1 if secrets/PII found)
 scrub --check config.yaml
 
-# JSON or Markdown output for agents
+# JSON or Markdown output for agents & reports
 cat error.log | scrub -f json
 cat error.log | scrub -f md
 ```
 
-## MCP Setup (OpenCode / Claude Desktop / Cursor)
+## MCP Setup
 
-Add `scrub` as a local stdio MCP server:
+Add `scrub` as a local `stdio` MCP server in **Claude Desktop**, **Cursor**, **OpenCode**, or **VS Code**:
 
 ```json
 {
   "mcpServers": {
     "scrub": {
-      "command": "python3",
-      "args": ["-m", "scrub", "mcp"]
+      "command": "scrub",
+      "args": ["mcp"]
     }
   }
 }
 ```
 
+If running without global install, use `"command": "python3", "args": ["-m", "scrub", "mcp"]`.
+
+Exposed MCP tools:
+- `scrub_text` — sanitize raw text/logs (`text`, `strict`, `entropy`, `allow`, `map_path`)
+- `scrub_file` — read and sanitize a local file without modifying it
+- `restore_text` — restore placeholders in AI output using `map_path`
+
+## Performance
+
+Measured on **30,000 log lines (4.01 MB)** with 60,000 redactions via `benchmarks/bench_scrub.py`:
+- **1,277.19 ms** total elapsed time (**3.14 MB/s**) using $O(N \log N)$ interval resolution (`bisect`).
+
 ## Development
 
 ```bash
+git clone https://github.com/xkbm/scrub.git
+cd scrub
 python3 -m unittest discover -s tests -v
-python3 benchmarks/bench_scrub.py
+python3 benchmark/bench_scrub.py
 ```
 
 ## License
