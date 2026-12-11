@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from .engine import ScrubConfig, load_map, restore_text, save_map, scrub_text
+from .engine import ScrubConfig, load_allowlist, load_map, restore_text, save_map, scrub_text
 from .mcp import serve_stdio
 
 
@@ -55,12 +55,15 @@ def _run_scrub(args: argparse.Namespace) -> int:
     if map_path is not None and map_path.is_file():
         existing = load_map(map_path)
 
+    allow_items = list(load_allowlist(Path(".scrubignore"))) + list(args.allow or [])
+
     res = scrub_text(
         raw,
         ScrubConfig(
             strict=args.strict,
             entropy=args.entropy,
             existing_map=existing,
+            allow=tuple(allow_items),
         ),
     )
 
@@ -119,6 +122,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("-m", "--map", default=None, help="Load/save reversible placeholder map JSON.")
     parser.add_argument("-s", "--strict", action="store_true", help="Also redact loopback/zero IPs.")
     parser.add_argument("-e", "--entropy", action="store_true", help="Also redact high-entropy tokens.")
+    parser.add_argument(
+        "-a",
+        "--allow",
+        action="append",
+        default=[],
+        help="Exact value to keep unredacted (repeatable; also loads .scrubignore).",
+    )
     parser.add_argument(
         "-f",
         "--format",
