@@ -66,6 +66,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
             r"\b(?:python(?:3(?:\.\d+)?)?\s+-m\s+)?scrub(?:\.cli)?(?:\.exe)?\s+(?:vault|broker|config|init|uninstall|restore)\b",
             r"\b(?:get-childitem|gci|dir|ls)\s+env:",
             r"\b(?:cat|type|more|get-content|gc)\b[^\n]*(?:\.env|\.scrub-map|vault\.json|\.pem|\.key|\.scrubconfig\.json)\b",
+            # Any scrub map holds the original values in clear text, whatever its name.
+            r"\b(?:cat|type|more|get-content|gc)\b[^\n]*map[^\n]*\.json\b",
             r"\bSCRUB_VAULT(?:_PASSPHRASE)?\b",
             r"\$env:[A-Za-z_][A-Za-z0-9_]*",
             r"\bnet\s+user\b",

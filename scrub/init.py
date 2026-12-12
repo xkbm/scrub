@@ -55,6 +55,7 @@ _OPENCODE_SCRUB_PERMISSIONS: tuple[dict[str, str], ...] = (
 
 _OPENCODE_PLUGIN_TS = """\
 import { execFileSync } from "node:child_process"
+import { readFileSync, statSync } from "node:fs"
 import { Plugin } from "@opencode/plugin"
 
 const SCRUB_ROOT: string | null = __SCRUB_ROOT__
@@ -120,6 +121,24 @@ function isSensitiveCommand(raw: unknown): boolean {
   if (typeof raw !== "string" || !raw.trim()) return false
   const norm = normalize(raw)
   return blockedCommands.some((pattern) => pattern.test(norm))
+}
+
+// A scrub map holds the original values in clear text, whatever its name is.
+function looksLikeScrubMap(raw: unknown): boolean {
+  if (typeof raw !== "string" || !raw.trim()) return false
+  try {
+    const stats = statSync(raw)
+    if (!stats.isFile() || stats.size > 4 * 1024 * 1024) return false
+    const parsed = JSON.parse(readFileSync(raw, "utf8"))
+    return (
+      parsed !== null &&
+      typeof parsed === "object" &&
+      parsed.mapping !== null &&
+      typeof parsed.mapping === "object"
+    )
+  } catch {
+    return false
+  }
 }
 
 function scrubString(text: string): string {
@@ -189,6 +208,11 @@ export default Plugin.define({
         if (isSensitivePath(input[key])) {
           throw new Error(
             `Blocked by scrub-guard: access to '${String(input[key])}' is restricted. Use scrub_file / broker profiles instead.`,
+          )
+        }
+        if (looksLikeScrubMap(input[key])) {
+          throw new Error(
+            `Blocked by scrub-guard: '${String(input[key])}' is a scrub map with the original values in clear text.`,
           )
         }
       }
