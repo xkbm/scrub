@@ -339,6 +339,14 @@ def _run_vault(args: argparse.Namespace) -> int:
         if example is not None:
             print(f"[scrub] wrote placeholder example: {example}")
         return 0
+    if args.vault_action == "migrate":
+        backup = vault.migrate()
+        if backup is None:
+            print("[scrub] vault already uses AES-256-GCM (v2)")
+        else:
+            print("[scrub] vault migrated to AES-256-GCM (v2)")
+            print(f"[scrub] v1 backup: {backup}")
+        return 0
     return 2
 
 
@@ -417,27 +425,31 @@ def _run_doctor(args: argparse.Namespace) -> int:
 
     vault_exists = vault_path.is_file()
     vault_encrypted = False
+    vault_version = 0
     if vault_exists:
         try:
             envelope = json.loads(vault_path.read_text(encoding="utf-8"))
+            if isinstance(envelope, dict):
+                vault_version = int(envelope.get("version", 0))
             vault_encrypted = (
                 isinstance(envelope, dict)
                 and envelope.get("kdf") == "scrypt"
                 and "ciphertext" in envelope
-                and "tag" in envelope
                 and "secrets" not in envelope
+                and (
+                    (vault_version == 2 and envelope.get("alg") == "AES-256-GCM")
+                    or (vault_version == 1 and "tag" in envelope)
+                )
             )
-        except (OSError, json.JSONDecodeError):
+        except (OSError, json.JSONDecodeError, TypeError, ValueError):
             vault_encrypted = False
-    checks.append(
-        _doctor_check(
-            "vault-encrypted",
-            vault_encrypted,
-            "Encrypted scrypt vault detected."
-            if vault_encrypted
-            else "Vault is missing or is not a valid encrypted scrub vault.",
-        )
-    )
+    if not vault_encrypted:
+        detail = "Vault is missing or is not a valid encrypted scrub vault."
+    elif vault_version == 1:
+        detail = "Legacy v1 vault detected; run `scrub vault migrate`."
+    else:
+        detail = "AES-256-GCM (v2, scrypt) vault detected."
+    checks.append(_doctor_check("vault-encrypted", vault_encrypted, detail))
 
     broker_running = False
     broker_user = ""
@@ -684,6 +696,10 @@ def _build_vault_parser() -> argparse.ArgumentParser:
     import_cmd.add_argument("--path", default=None)
     import_cmd.add_argument("--allow-inside", action="store_true")
     import_cmd.set_defaults(func=_run_vault)
+    migrate = sub.add_parser("migrate", help="Re-encrypt a legacy v1 vault with AES-256-GCM.")
+    migrate.add_argument("--path", default=None)
+    migrate.add_argument("--allow-inside", action="store_true")
+    migrate.set_defaults(func=_run_vault)
     path = sub.add_parser("path", help="Print the vault path.")
     path.add_argument("--path", default=None)
     path.set_defaults(func=_run_vault)

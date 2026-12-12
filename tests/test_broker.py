@@ -28,7 +28,7 @@ class BrokerTests(unittest.TestCase):
         workspace = root / "workspace"
         workspace.mkdir()
         vault_path = root / "private" / "vault.json"
-        vault = Vault.create(vault_path, "broker-pass", scrypt_n=1024)
+        vault = Vault.create(vault_path, "broker-pass-123", scrypt_n=1024)
         vault.set("API_TOKEN", "tok_live_987654321_abc")
         vault.set("SHORT_PIN", "42!")
 

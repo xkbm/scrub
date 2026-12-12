@@ -96,7 +96,7 @@ class SecureModeTests(unittest.TestCase):
                 self.assertNotIn("127.0.0.1", payload["sanitized_text"])
 
             # Now test broker-backed scrub_profiles and scrub_run via MCP
-            vault = Vault.create(vault_path, "pw-secure", scrypt_n=1024)
+            vault = Vault.create(vault_path, "pw-secure-long-enough", scrypt_n=1024)
             vault.set("DEPLOY_KEY", "super_secret_deploy_key_xyz")
             global_cfg.write_text(
                 json.dumps(

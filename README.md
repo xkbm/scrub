@@ -5,12 +5,12 @@
 
 [![CI](https://github.com/xkbm/scrub/actions/workflows/ci.yml/badge.svg)](https://github.com/xkbm/scrub/actions/workflows/ci.yml)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
-[![Zero Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](#why-scrub)
+[![AES-256-GCM](https://img.shields.io/badge/vault-AES--256--GCM-brightgreen.svg)](#secure-mode-encrypted-vault--broker)
 [![MCP Ready](https://img.shields.io/badge/MCP-stdio%20server-purple.svg)](#mcp-setup)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 **Give your AI full debugging context without ever exposing real secrets.**
-`scrub` is a zero-dependency, offline **secret & PII sanitizer** with an **encrypted local vault**, a **local execution broker**, a **built-in MCP stdio server**, and one-command **OpenCode** integration.
+`scrub` is an offline **secret & PII sanitizer** with an **AES-256-GCM encrypted local vault**, a **local execution broker**, a **built-in MCP stdio server**, and one-command **OpenCode** integration.
 
 Instead of destroying context with `***`, `scrub` replaces sensitive values with **deterministic, consistent placeholders** (`<IP_1>`, `<EMAIL_1>`, `<DB_URL_1>`, `<VAULT_SECRET_1>`) so an AI can still trace relationships across files and logs—without seeing the underlying credentials.
 
@@ -83,7 +83,7 @@ What `scrub init` configures:
 Keep real secrets completely outside the repository and out of the AI's reach:
 
 ```bash
-# 1. Initialize encrypted vault outside the workspace (scrypt + HMAC-SHA256)
+# 1. Initialize encrypted vault outside the workspace (scrypt + AES-256-GCM)
 scrub vault init
 
 # 2. Import secrets from .env (and optionally generate a placeholder .env.example)
@@ -93,6 +93,9 @@ scrub vault import .env --to-example .env.example
 scrub vault set STRIPE_KEY
 scrub vault list
 scrub vault rotate
+
+# Legacy v1 vaults keep working; migrate them once (verified backup, rollback on failure)
+scrub vault migrate
 
 # 3. Define approved command profiles in your global config (`scrub config path`)
 scrub config init --global
@@ -144,7 +147,7 @@ Set `"placeholder_mode": "opaque"` under `detection` if you prefer randomized `<
 
 ## Security Model
 
-- **What `scrub` guarantees:** In `--secure` mode with the broker running, secrets are encrypted at rest outside the workspace, never stored in `.scrub-map.json`, never returned by `scrub_profiles` / `scrub_run` / `restore_text`, and scrubbed (including encoded variants) from tool and profile outputs.
+- **What `scrub` guarantees:** In `--secure` mode with the broker running, secrets are encrypted at rest outside the workspace with AES-256-GCM (scrypt KDF), never stored in `.scrub-map.json`, never returned by `scrub_profiles` / `scrub_run` / `restore_text`, and scrubbed (including encoded variants) from tool and profile outputs. Legacy v1 vaults are read-only until `scrub vault migrate` re-encrypts them with a verified backup.
 - **What `scrub` does not replace:** Path/command hooks and MCP policies are an application-layer defense, not an OS sandbox. If an agent has unrestricted shell, file-write, or network-egress permissions on the same OS account, it can still run custom scripts or exfiltrate reachable files. For a hard isolation boundary, run the agent in a separate OS user/container without access to the vault or passphrase.
 
 ## Performance

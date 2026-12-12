@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -14,7 +15,19 @@ class CryptoAndVaultTests(unittest.TestCase):
     def test_encrypt_decrypt_bytes_and_tamper_detection(self) -> None:
         secret = b"top-secret-payload-\xc3\xa9"
         blob = encrypt_bytes(secret, "correct-horse-battery", n=1024, r=8, p=1)
+        self.assertEqual(blob["version"], 2)
+        self.assertEqual(blob["alg"], "AES-256-GCM")
         self.assertEqual(decrypt_bytes(blob, "correct-horse-battery"), secret)
+
+        bad_n = dict(blob)
+        bad_n["n"] = 2048
+        with self.assertRaises(VaultAuthError):
+            decrypt_bytes(bad_n, "correct-horse-battery")
+
+        bad_alg = dict(blob)
+        bad_alg["alg"] = "AES-128-GCM"
+        with self.assertRaises(VaultAuthError):
+            decrypt_bytes(bad_alg, "correct-horse-battery")
 
         with self.assertRaises(VaultAuthError):
             decrypt_bytes(blob, "wrong-passphrase")
@@ -51,7 +64,7 @@ class CryptoAndVaultTests(unittest.TestCase):
                 ensure_outside_workspace(workspace / "vault.json", workspace)
             ensure_outside_workspace(outside, workspace)
 
-            vault = Vault.create(outside, "pass-1", scrypt_n=1024)
+            vault = Vault.create(outside, "pass-1-long-enough", scrypt_n=1024)
             vault.set("API_KEY", "sk_live_secret_value_12345")
             vault.set("DB_URL", "postgres://user:pass@localhost/db")
             self.assertEqual(vault.names, ["API_KEY", "DB_URL"])
@@ -61,15 +74,15 @@ class CryptoAndVaultTests(unittest.TestCase):
             with self.assertRaises(VaultError):
                 vault.set("EMPTY_VAL", "")
 
-            reloaded = Vault.load(outside, "pass-1", scrypt_n=1024)
+            reloaded = Vault.load(outside, "pass-1-long-enough", scrypt_n=1024)
             self.assertEqual(reloaded.get("API_KEY"), "sk_live_secret_value_12345")
             self.assertTrue(reloaded.remove("DB_URL"))
             self.assertFalse(reloaded.remove("MISSING"))
 
-            reloaded.rotate("pass-2")
+            reloaded.rotate("pass-2-long-enough")
             with self.assertRaises(VaultAuthError):
-                Vault.load(outside, "pass-1", scrypt_n=1024)
-            rotated = Vault.load(outside, "pass-2", scrypt_n=1024)
+                Vault.load(outside, "pass-1-long-enough", scrypt_n=1024)
+            rotated = Vault.load(outside, "pass-2-long-enough", scrypt_n=1024)
             self.assertEqual(rotated.get("API_KEY"), "sk_live_secret_value_12345")
 
             env_file = workspace / ".env"
@@ -86,6 +99,37 @@ class CryptoAndVaultTests(unittest.TestCase):
             self.assertIn("OPENAI_API_KEY=<OPENAI_API_KEY>", example_text)
             self.assertNotIn("sk-proj-xyz", example_text)
             self.assertEqual(parse_dotenv(env_file)["OPENAI_API_KEY"], "sk-proj-xyz")
+
+    def test_legacy_v1_vault_loads_and_migrates_to_aead(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "vault.json"
+            payload = {"version": 1, "updated_at": "2026-01-01T00:00:00+00:00", "secrets": {"A": "1"}}
+            envelope = encrypt_json(payload, "legacy-pass-123", version=1, n=1024)
+            self.assertEqual(envelope["version"], 1)
+            path.write_text(json.dumps(envelope), encoding="utf-8")
+
+            legacy = Vault.load(path, "legacy-pass-123")
+            self.assertEqual(legacy.get("A"), "1")
+
+            backup = legacy.migrate()
+            self.assertIsNotNone(backup)
+            self.assertTrue(backup.is_file())
+            self.assertEqual(json.loads(backup.read_text(encoding="utf-8"))["version"], 1)
+
+            migrated = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(migrated["version"], 2)
+            self.assertEqual(migrated["alg"], "AES-256-GCM")
+            reloaded = Vault.load(path, "legacy-pass-123")
+            self.assertEqual(reloaded.get("A"), "1")
+            self.assertIsNone(reloaded.migrate())
+
+            with self.assertRaises(VaultAuthError):
+                Vault.load(backup, "wrong-pass-123")
+
+    def test_create_rejects_short_passphrase(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(VaultError):
+                Vault.create(Path(tmp) / "vault.json", "short", scrypt_n=1024)
 
 
 if __name__ == "__main__":

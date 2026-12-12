@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -30,6 +31,15 @@ def validate_secret_name(name: str) -> str:
     if not _NAME_RE.fullmatch(name):
         raise VaultError("Secret names must match [A-Za-z_][A-Za-z0-9_]*")
     return name
+
+
+def validate_passphrase(passphrase: str) -> str:
+    """Reject trivially weak passphrases for new vaults and rotations."""
+    if not isinstance(passphrase, str) or len(passphrase) < 12:
+        raise VaultError("Vault passphrase must be at least 12 characters")
+    if not passphrase.strip():
+        raise VaultError("Vault passphrase cannot be blank")
+    return passphrase
 
 
 def ensure_outside_workspace(path: Path, root: Path) -> None:
@@ -52,6 +62,7 @@ class Vault:
         scrypt_n: int = 32768,
         scrypt_r: int = 8,
         scrypt_p: int = 1,
+        version: int = 2,
     ) -> None:
         self.path = path.expanduser().resolve()
         self._passphrase = passphrase
@@ -59,6 +70,7 @@ class Vault:
         self.scrypt_n = scrypt_n
         self.scrypt_r = scrypt_r
         self.scrypt_p = scrypt_p
+        self._version = version
 
     @classmethod
     def create(
@@ -71,6 +83,7 @@ class Vault:
         scrypt_r: int = 8,
         scrypt_p: int = 1,
     ) -> "Vault":
+        validate_passphrase(passphrase)
         resolved = path.expanduser().resolve()
         if resolved.exists() and not force:
             raise VaultError(f"Vault already exists: {resolved}")
@@ -104,6 +117,12 @@ class Vault:
             raise VaultError(f"Cannot read vault {resolved}: {exc}") from exc
         if not isinstance(envelope, dict):
             raise VaultError("Vault file must contain a JSON object")
+        try:
+            version = int(envelope.get("version", 1))
+        except (TypeError, ValueError) as exc:
+            raise VaultError("Vault file has an invalid version") from exc
+        if version not in (1, 2):
+            raise VaultError(f"Unsupported vault version: {version}")
         data = decrypt_json(envelope, passphrase)
         secrets_map = data.get("secrets")
         if not isinstance(secrets_map, dict) or not all(
@@ -114,9 +133,10 @@ class Vault:
             resolved,
             passphrase,
             {str(key): str(value) for key, value in secrets_map.items()},
-            scrypt_n=scrypt_n,
-            scrypt_r=scrypt_r,
-            scrypt_p=scrypt_p,
+            scrypt_n=int(envelope.get("n", scrypt_n)),
+            scrypt_r=int(envelope.get("r", scrypt_r)),
+            scrypt_p=int(envelope.get("p", scrypt_p)),
+            version=version,
         )
 
     @classmethod
@@ -164,22 +184,15 @@ class Vault:
         self.save()
         return True
 
-    def save(self) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        payload = {
-            "version": 1,
+    def _payload(self) -> dict[str, Any]:
+        return {
+            "version": self._version,
             "updated_at": datetime.now(timezone.utc).isoformat(),
             "secrets": self._secrets,
         }
-        envelope = encrypt_json(
-            payload,
-            self._passphrase,
-            n=self.scrypt_n,
-            r=self.scrypt_r,
-            p=self.scrypt_p,
-        )
-        raw = json.dumps(envelope, indent=2, ensure_ascii=False) + "\n"
-        tmp_path: Path | None = None
+
+    def _write_temp(self, raw: str) -> Path:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
         try:
             with tempfile.NamedTemporaryFile(
                 mode="w",
@@ -193,19 +206,89 @@ class Vault:
                 tmp.write(raw)
                 tmp.flush()
                 os.fsync(tmp.fileno())
-            try:
-                os.chmod(tmp_path, 0o600)
-            except OSError:
-                pass
-            os.replace(tmp_path, self.path)
         except BaseException:
-            if tmp_path is not None and tmp_path.exists():
+            if "tmp_path" in locals():
                 tmp_path.unlink(missing_ok=True)
             raise
+        try:
+            os.chmod(tmp_path, 0o600)
+        except OSError:
+            pass
+        return tmp_path
+
+    def _commit_temp(self, tmp_path: Path) -> None:
+        try:
+            os.replace(tmp_path, self.path)
+        except BaseException:
+            tmp_path.unlink(missing_ok=True)
+            raise
+
+    def save(self) -> None:
+        payload = self._payload()
+        envelope = encrypt_json(
+            payload,
+            self._passphrase,
+            version=self._version,
+            n=self.scrypt_n,
+            r=self.scrypt_r,
+            p=self.scrypt_p,
+        )
+        raw = json.dumps(envelope, indent=2, ensure_ascii=False) + "\n"
+        self._commit_temp(self._write_temp(raw))
+
+    def backup_path(self) -> Path:
+        backup = self.path.with_name(self.path.name + ".v1.bak")
+        if backup.exists():
+            stamp = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
+            backup = self.path.with_name(f"{self.path.name}.v1.{stamp}.bak")
+        return backup
+
+    def _verify_file(self, path: Path, payload: dict[str, Any]) -> None:
+        envelope = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(envelope, dict) or int(envelope.get("version", 0)) != 2:
+            raise VaultError("Migrated vault is not version 2")
+        if decrypt_json(envelope, self._passphrase) != payload:
+            raise VaultError("Migrated vault failed verification")
+
+    def migrate(self) -> Path | None:
+        """Re-encrypt a legacy v1 vault as AEAD v2 with a verified backup."""
+        if self._version >= 2:
+            return None
+        payload = self._payload()
+        payload["version"] = 2
+        envelope = encrypt_json(
+            payload,
+            self._passphrase,
+            version=2,
+            n=self.scrypt_n,
+            r=self.scrypt_r,
+            p=self.scrypt_p,
+        )
+        raw = json.dumps(envelope, indent=2, ensure_ascii=False) + "\n"
+        tmp_path = self._write_temp(raw)
+        try:
+            if decrypt_json(json.loads(raw), self._passphrase) != payload:
+                raise VaultError("Migration verification failed")
+            backup = self.backup_path()
+            shutil.copy2(self.path, backup)
+            try:
+                os.chmod(backup, 0o600)
+            except OSError:
+                pass
+            try:
+                self._commit_temp(tmp_path)
+                self._verify_file(self.path, payload)
+            except BaseException:
+                restore = self._write_temp(backup.read_text(encoding="utf-8"))
+                self._commit_temp(restore)
+                raise
+        finally:
+            tmp_path.unlink(missing_ok=True)
+        self._version = 2
+        return backup
 
     def rotate(self, new_passphrase: str) -> None:
-        if not new_passphrase:
-            raise VaultError("New passphrase cannot be empty")
+        validate_passphrase(new_passphrase)
         self._passphrase = new_passphrase
         self.save()
 
