@@ -1,23 +1,43 @@
+<div align="center">
+
 # scrub
 
-> [!WARNING]
-> **Under active development:** This project is still in development and is not yet recommended for use.
+**Give your AI full debugging context without ever exposing real secrets.**
 
 [![CI](https://github.com/xkbm/scrub/actions/workflows/ci.yml/badge.svg)](https://github.com/xkbm/scrub/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/scrub-agent.svg)](https://pypi.org/project/scrub-agent/)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
 [![AES-256-GCM](https://img.shields.io/badge/vault-AES--256--GCM-brightgreen.svg)](#secure-mode-encrypted-vault--broker)
-[![MCP Ready](https://img.shields.io/badge/MCP-stdio%20server-purple.svg)](#mcp-setup)
+[![MCP Ready](https://img.shields.io/badge/MCP-stdio%20server-purple.svg)](#mcp-server-scrub-mcp)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**Give your AI full debugging context without ever exposing real secrets.**
+[Install](#install) · [Quick Start](#quick-start-interactive) · [OpenCode Setup](#opencode-setup-scrub-init--scrub-uninstall) · [Vault & Broker](#secure-mode-encrypted-vault--broker) · [MCP Tools](#mcp-server-scrub-mcp) · [Security Model](#security-model)
+
+</div>
+
+> [!CAUTION]
+> **Under active development:** This project is still in development and is not yet recommended for production use. Feel free to try it out, share feedback or suggestions, and open an [issue](https://github.com/xkbm/scrub/issues) or pull request!
+
 `scrub` is an offline **secret & PII sanitizer** with an **AES-256-GCM encrypted local vault**, a **local execution broker**, a **built-in MCP stdio server**, and one-command **OpenCode** integration.
 
-Instead of destroying context with `***`, `scrub` replaces sensitive values with **deterministic, consistent placeholders** (`<IP_1>`, `<EMAIL_1>`, `<DB_URL_1>`, `<VAULT_SECRET_1>`) so an AI can still trace relationships across files and logs—without seeing the underlying credentials.
+Instead of destroying context with `***`, `scrub` replaces sensitive values with **deterministic, consistent placeholders** so an AI can still trace relationships across files and logs—without seeing the underlying credentials:
+
+```diff
+- DATABASE_URL=postgres://admin:Sup3rS3cret!@203.0.113.42:5432/prod
+- ADMIN_EMAIL=alice@acme.example
++ DATABASE_URL=<DB_URL_1>
++ ADMIN_EMAIL=<EMAIL_1>
+```
 
 ## Two Modes
 
-1. **Standard Mode (`scrub init`)** — Reversible `.scrub-map.json` workflow for local log/config scrubbing and blind disk writes via `restore_to_file`.
-2. **Secure Broker Mode (`scrub init --secure`)** — Production setup where secrets live in a **passphrase-encrypted vault outside the workspace**, reversible maps and `restore_to_file` are disabled, and a **local broker** injects credentials only into approved command profiles while scrubbing all `stdout`/`stderr` (including URL, Base64, hex, and JSON-escaped variants).
+| Feature | Standard (`scrub init`) | Secure Broker (`scrub init --secure`) |
+|---|---|---|
+| **Best for** | Local log & config scrubbing | Production-style secret isolation |
+| **Secret storage** | Local `.scrub-map.json` (`chmod 600`) | Passphrase-encrypted **AES-256-GCM** vault outside workspace |
+| **Execution** | Direct CLI / MCP sanitization | Local IPC broker injects secrets into approved profiles |
+| **Encoded leak scrubbing** | Pattern & entropy detection | Scrubs raw + URL, Base64, hex & JSON-escaped variants |
+| **Disk restore (`restore_to_file`)** | Disabled by default (opt-in) | Always disabled & hidden |
 
 ## Install
 
@@ -25,17 +45,26 @@ Instead of destroying context with `***`, `scrub` replaces sensitive values with
 # Run without installing
 uvx --from scrub-agent scrub --help
 
-# Install globally with pipx
+# Install globally with pipx (recommended)
 pipx install scrub-agent
 
-# Install globally
-pipx install git+https://github.com/xkbm/scrub.git
+# Or install with pip
+pip install scrub-agent
+```
 
-# Or in a virtualenv / project
+<details>
+<summary>Install directly from GitHub (latest main)</summary>
+
+```bash
+pipx install git+https://github.com/xkbm/scrub.git
+# Or inside a virtualenv / project
 pip install git+https://github.com/xkbm/scrub.git
 ```
 
-> PyPI publication: the `scrub-agent` project uses a [Trusted Publisher](https://docs.pypi.org/trusted-publishers/). Releases tagged `v*` are published by `.github/workflows/publish.yml`; no PyPI password is stored in GitHub.
+</details>
+
+> [!NOTE]
+> `scrub-agent` uses a PyPI [Trusted Publisher](https://docs.pypi.org/trusted-publishers/). Releases tagged `v*` are published automatically by `.github/workflows/publish.yml` with no PyPI password stored in GitHub.
 
 ## Quick Start (interactive)
 
@@ -43,7 +72,7 @@ pip install git+https://github.com/xkbm/scrub.git
 scrub setup
 ```
 
-Guided setup: installs the OpenCode guard, and if it finds a `.env` offers to move those secrets into the encrypted vault, writes `.env.example`, and can save a `dev` profile. A few questions, no JSON editing.
+Guided setup: installs the OpenCode guard, and if it finds a `.env`, offers to move those secrets into the encrypted vault, writes `.env.example`, and can save a `dev` profile—no manual JSON editing required.
 
 ## Quick Start (CLI)
 
@@ -70,7 +99,7 @@ cat error.log | scrub -f md
 
 ## OpenCode Setup (`scrub init` / `scrub uninstall`)
 
-Configure the MCP server, permissions, and automatic `scrub-guard` plugin in one command without overwriting your existing `opencode.json`:
+Configure the MCP server, native permissions, and automatic `scrub-guard` plugin in one command without overwriting your existing `opencode.json`:
 
 ```bash
 # Install globally for OpenCode (recommended: works across all projects)
@@ -117,7 +146,8 @@ scrub config init --global
 scrub broker start
 ```
 
-Example global `config.json` (`scrub config path` shows the exact location on Windows/Linux/macOS):
+<details>
+<summary>Example global <code>config.json</code> profile (run <code>scrub config path</code> to see its location)</summary>
 
 ```json
 {
@@ -135,19 +165,23 @@ Example global `config.json` (`scrub config path` shows the exact location on Wi
 }
 ```
 
+</details>
+
 Then run profiles from CLI (`scrub run test`) or let OpenCode invoke `scrub_profiles` and `scrub_run` via MCP. `scrub sanitize` pipes stdin through the running broker and exits non-zero if the broker is unavailable.
 
 ## MCP Server (`scrub mcp`)
 
-### Exposed Tools
-- `scrub_text` — sanitize raw text/logs (routes through the broker when running; fails closed in `--secure` mode if the broker is stopped)
-- `scrub_file` — read and sanitize a workspace file without modifying it
-- `scrub_profiles` — list approved broker profile names and descriptions (never secret values)
-- `scrub_run` — execute an approved broker profile with secret injection and scrubbed `stdout`/`stderr`
-- `restore_to_file` — **disabled by default**: it writes plaintext to disk, which an agent could read back. Opt in with `security.allow_restore_to_file` and use only when the agent is trusted; it is always hidden in `--secure` mode.
-- `restore_text` — **disabled by default** because it returns plaintext secrets to the caller (`SCRUB_MCP_ALLOW_RESTORE_TEXT=1` to opt in)
+| Tool | Purpose | Default in `--secure` |
+|---|---|---|
+| `scrub_text` | Sanitize raw text/logs (routes via broker when running; fails closed if stopped) | Enabled |
+| `scrub_file` | Read and sanitize a workspace file without modifying it | Enabled |
+| `scrub_profiles` | List approved broker profile names and descriptions (never secret values) | Enabled |
+| `scrub_run` | Execute an approved broker profile with secret injection and scrubbed `stdout`/`stderr` | Enabled |
+| `restore_to_file` | Write restored plaintext to disk (`security.allow_restore_to_file` to opt in) | Hidden & disabled |
+| `restore_text` | Return plaintext secrets to caller (`SCRUB_MCP_ALLOW_RESTORE_TEXT=1` to opt in) | Disabled |
 
-MCP calls that use a reversible map must use the reserved name `.scrub-map.json` (any other name is rejected) so the agent guard can block reads of the map itself.
+> [!IMPORTANT]
+> MCP calls that use a reversible map must use the reserved name `.scrub-map.json` (any other name is rejected) so the agent guard can block reads of the map itself.
 
 ## Configuration (`scrub config`)
 
@@ -162,7 +196,7 @@ Set `"placeholder_mode": "opaque"` under `detection` if you prefer randomized `<
 
 ## Security Model
 
-- **What `scrub` guarantees:** In `--secure` mode with the broker running, secrets are encrypted at rest outside the workspace with AES-256-GCM (scrypt KDF), never stored in `.scrub-map.json`, never returned by `scrub_profiles` / `scrub_run` / `restore_text`, and scrubbed (including encoded variants) from tool and profile outputs. Legacy v1 vaults are read-only until `scrub vault migrate` re-encrypts them with a verified backup.
+- **What `scrub` guarantees:** In `--secure` mode with the broker running, secrets are encrypted at rest outside the workspace with AES-256-GCM (`scrypt` KDF), never stored in `.scrub-map.json`, never returned by `scrub_profiles` / `scrub_run` / `restore_text`, and scrubbed (including encoded variants) from tool and profile outputs. Legacy v1 vaults are read-only until `scrub vault migrate` re-encrypts them with a verified backup.
 - **What `scrub` does not replace:** Path/command hooks and MCP policies are an application-layer defense, not an OS sandbox. If an agent has unrestricted shell, file-write, or network-egress permissions on the same OS account, it can still run custom scripts or exfiltrate reachable files. Scrub deliberately does not add a second OS user, service, or container. For a hard isolation boundary, run the agent in a separate OS user/container without access to the vault or passphrase. See [SECURITY.md](SECURITY.md).
 
 ## Performance
@@ -170,7 +204,7 @@ Set `"placeholder_mode": "opaque"` under `detection` if you prefer randomized `<
 Measured on **30,000 log lines (4.01 MB)** with 60,000 redactions via `benchmarks/bench_scrub.py`:
 - **~1.4 s** total elapsed time using $O(N \log N)$ interval resolution (`bisect`).
 
-## Development
+## Development & Contributing
 
 ```bash
 git clone https://github.com/xkbm/scrub.git
@@ -178,6 +212,8 @@ cd scrub
 python3 -m unittest discover -s tests -v
 python3 benchmarks/bench_scrub.py
 ```
+
+Contributions, bug reports, and ideas are welcome—open an [issue](https://github.com/xkbm/scrub/issues) or submit a pull request.
 
 ## License
 
