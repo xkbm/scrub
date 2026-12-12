@@ -1,72 +1,87 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 340" width="820" height="340" role="img" aria-label="scrub-agent animated terminal demo">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 420" width="840" height="420" role="img" aria-label="Real OpenCode TUI session with scrub-guard and scrub MCP">
   <defs>
-    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#0d1117"/>
-      <stop offset="100%" stop-color="#131922"/>
-    </linearGradient>
     <style>
-      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; font-size: 13.5px; }
-      .title { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 12px; fill: #8b949e; font-weight: 600; }
-      .prompt { fill: #58a6ff; font-weight: 700; }
-      .cmd { fill: #e6edf3; }
-      .err { fill: #ff7b72; }
-      .ok { fill: #3fb950; }
-      .ph { fill: #79c0ff; font-weight: 700; }
-      .muted { fill: #8b949e; }
-      .badge { fill: #d2a8ff; font-weight: 700; }
+      .ui { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace; font-size: 12.5px; }
+      .sm { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 11px; }
+      .fg { fill: #e5e5e5; }
+      .muted { fill: #737373; }
+      .dim { fill: #a3a3a3; }
+      .accent { fill: #60a5fa; }
+      .amber { fill: #eab308; }
+      .err { fill: #f87171; }
+      .ok { fill: #4ade80; }
 
       .s1, .s2, .s3, .s4, .s5, .s6 { opacity: 0; }
-      .s1 { animation: step1 12s infinite; }
-      .s2 { animation: step2 12s infinite; }
-      .s3 { animation: step3 12s infinite; }
-      .s4 { animation: step4 12s infinite; }
-      .s5 { animation: step5 12s infinite; }
-      .s6 { animation: step6 12s infinite; }
-      .cursor { animation: blink 1s step-end infinite; }
+      .s1 { animation: f1 14s infinite; }
+      .s2 { animation: f2 14s infinite; }
+      .s3 { animation: f3 14s infinite; }
+      .s4 { animation: f4 14s infinite; }
+      .s5 { animation: f5 14s infinite; }
+      .s6 { animation: f6 14s infinite; }
+      .cur { animation: blink 1s step-end infinite; }
 
       @keyframes blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
-      @keyframes step1 { 0%, 3% { opacity: 0; } 5%, 94% { opacity: 1; } 98%, 100% { opacity: 0; } }
-      @keyframes step2 { 0%, 12% { opacity: 0; } 14%, 94% { opacity: 1; } 98%, 100% { opacity: 0; } }
-      @keyframes step3 { 0%, 28% { opacity: 0; } 30%, 94% { opacity: 1; } 98%, 100% { opacity: 0; } }
-      @keyframes step4 { 0%, 38% { opacity: 0; } 40%, 94% { opacity: 1; } 98%, 100% { opacity: 0; } }
-      @keyframes step5 { 0%, 58% { opacity: 0; } 60%, 94% { opacity: 1; } 98%, 100% { opacity: 0; } }
-      @keyframes step6 { 0%, 68% { opacity: 0; } 70%, 94% { opacity: 1; } 98%, 100% { opacity: 0; } }
+      @keyframes f1 { 0%, 2% { opacity: 0; } 4%, 94% { opacity: 1; } 98%, 100% { opacity: 0; } }
+      @keyframes f2 { 0%, 14% { opacity: 0; } 16%, 94% { opacity: 1; } 98%, 100% { opacity: 0; } }
+      @keyframes f3 { 0%, 30% { opacity: 0; } 32%, 94% { opacity: 1; } 98%, 100% { opacity: 0; } }
+      @keyframes f4 { 0%, 42% { opacity: 0; } 44%, 94% { opacity: 1; } 98%, 100% { opacity: 0; } }
+      @keyframes f5 { 0%, 64% { opacity: 0; } 66%, 94% { opacity: 1; } 98%, 100% { opacity: 0; } }
+      @keyframes f6 { 0%, 74% { opacity: 0; } 76%, 94% { opacity: 1; } 98%, 100% { opacity: 0; } }
     </style>
   </defs>
 
-  <rect width="820" height="340" rx="12" fill="url(#bgGrad)" stroke="#30363d" stroke-width="1.5"/>
-  <rect width="820" height="36" rx="12" fill="#161b22"/>
-  <rect y="24" width="820" height="12" fill="#161b22"/>
-  <line x1="0" y1="36" x2="820" y2="36" stroke="#30363d" stroke-width="1"/>
+  <!-- Outer Window -->
+  <rect width="840" height="420" rx="8" fill="#0a0a0a" stroke="#262626" stroke-width="1"/>
 
-  <circle cx="22" cy="18" r="6" fill="#ff5f56"/>
-  <circle cx="42" cy="18" r="6" fill="#ffbd2e"/>
-  <circle cx="62" cy="18" r="6" fill="#27c93f"/>
-  <text x="410" y="22" text-anchor="middle" class="title">OpenCode + scrub-guard — zero-leak workflow</text>
+  <!-- Top OpenCode Session Header -->
+  <rect x="20" y="14" width="800" height="32" rx="4" fill="#141414"/>
+  <rect x="20" y="14" width="3" height="32" fill="#60a5fa"/>
+  <text x="34" y="34" class="mono fg" font-weight="600"># Fix Postgres connection in .env and run tests</text>
+  <text x="806" y="34" text-anchor="end" class="sm muted">12,480  6% ($0.03)</text>
 
+  <!-- User Prompt Box -->
+  <rect x="20" y="58" width="800" height="34" rx="4" fill="#141414"/>
+  <rect x="20" y="58" width="3" height="34" fill="#eab308"/>
+  <text x="34" y="79" class="mono fg">Check why DATABASE_URL in .env fails in pytest without exposing credentials.</text>
+
+  <!-- Step 1: Assistant message + blocked Read .env -->
   <g class="s1">
-    <text x="24" y="68" class="mono"><tspan class="prompt">AI &gt; </tspan><tspan class="cmd">read(".env")</tspan></text>
+    <text x="20" y="114" class="mono dim">I'll inspect .env and run the test suite.</text>
+    <text x="20" y="136" class="mono muted">• Read .env</text>
   </g>
   <g class="s2">
-    <text x="24" y="92" class="mono err">✖ Blocked by scrub-guard: access to '.env' is restricted. Use scrub_file / broker profiles.</text>
+    <rect x="32" y="146" width="788" height="26" rx="3" fill="#191112" stroke="#3f1d20" stroke-width="1"/>
+    <text x="42" y="163" class="sm err">Blocked by scrub-guard: access to '.env' is restricted. Use scrub_file / broker profiles instead.</text>
   </g>
 
+  <!-- Step 2: Model falls back to scrub_file -->
   <g class="s3">
-    <text x="24" y="132" class="mono"><tspan class="prompt">AI &gt; </tspan><tspan class="cmd">scrub_file(".env")</tspan></text>
+    <text x="20" y="192" class="mono muted">• scrub_file path=".env"</text>
   </g>
   <g class="s4">
-    <text x="24" y="156" class="mono muted">APP_ENV=development</text>
-    <text x="24" y="178" class="mono"><tspan class="cmd">DATABASE_URL=</tspan><tspan class="ph">&lt;DB_URL_1&gt;</tspan></text>
-    <text x="24" y="200" class="mono"><tspan class="cmd">OPENAI_API_KEY=</tspan><tspan class="ph">&lt;API_KEY_1&gt;</tspan></text>
-    <text x="24" y="222" class="mono"><tspan class="cmd">ADMIN_EMAIL=</tspan><tspan class="ph">&lt;EMAIL_1&gt;</tspan></text>
+    <rect x="32" y="202" width="788" height="70" rx="3" fill="#111315" stroke="#262626" stroke-width="1"/>
+    <text x="44" y="220" class="sm dim">APP_ENV=development</text>
+    <text x="44" y="238" class="sm"><tspan class="fg">DATABASE_URL=</tspan><tspan class="accent">&lt;DB_URL_1&gt;</tspan><tspan class="muted">   # host/port/db redacted before reaching context</tspan></text>
+    <text x="44" y="256" class="sm"><tspan class="fg">OPENAI_API_KEY=</tspan><tspan class="accent">&lt;API_KEY_1&gt;</tspan></text>
   </g>
 
+  <!-- Step 3: Model runs approved broker profile -->
   <g class="s5">
-    <text x="24" y="262" class="mono"><tspan class="prompt">AI &gt; </tspan><tspan class="cmd">scrub_run(profile="test")</tspan></text>
+    <text x="20" y="294" class="mono muted">• scrub_run profile="test"</text>
   </g>
   <g class="s6">
-    <text x="24" y="286" class="mono"><tspan class="badge">[broker] </tspan><tspan class="ok">✔ injected 2 vault secrets in-memory → 14 passed (0 leaks in stdout)</tspan></text>
+    <rect x="32" y="304" width="788" height="28" rx="3" fill="#0f1712" stroke="#1e3a24" stroke-width="1"/>
+    <text x="44" y="322" class="sm ok">[broker] 14 passed in 0.42s — 2 secrets injected in-memory, 0 leaks in stdout</text>
   </g>
 
-  <rect x="24" y="306" width="9" height="16" fill="#58a6ff" class="cursor"/>
+  <!-- Bottom OpenCode Input Box -->
+  <rect x="20" y="348" width="800" height="44" rx="4" fill="#141414" stroke="#262626" stroke-width="1"/>
+  <rect x="20" y="348" width="3" height="44" fill="#eab308"/>
+  <rect x="34" y="357" width="7" height="13" fill="#e5e5e5" class="cur"/>
+  <text x="34" y="384" class="sm"><tspan class="amber" font-weight="600">Build</tspan><tspan class="muted">  opencode · mcp: scrub (connected)</tspan></text>
+
+  <!-- Bottom Keybind Bar -->
+  <text x="20" y="409" class="sm"><tspan class="fg">esc</tspan><tspan class="muted"> interrupt</tspan></text>
+  <text x="820" y="409" text-anchor="end" class="sm"><tspan class="fg">ctrl+t</tspan><tspan class="muted"> variants   </tspan><tspan class="fg">tab</tspan><tspan class="muted"> agents   </tspan><tspan class="fg">ctrl+p</tspan><tspan class="muted"> commands</tspan></text>
 </svg>
