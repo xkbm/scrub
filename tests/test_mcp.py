@@ -14,7 +14,7 @@ from scrub.mcp import serve_stdio
 class TestMCPServer(unittest.TestCase):
     def test_mcp_initialize_list_and_roundtrip_tools(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            map_path = str(Path(tmp) / "map.json")
+            map_path = str(Path(tmp) / ".scrub-map.json")
             sample_file = Path(tmp) / "sample.env"
             sample_file.write_text("STRIPE=sk_live_" "51H8xYzAbCdEfGhIjKlMnOpQrStUvWxYz\n", encoding="utf-8")
 
@@ -102,7 +102,7 @@ class TestMCPServer(unittest.TestCase):
 
     def test_restore_to_file_never_leaks_secrets_to_mcp_response(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            map_path = str(Path(tmp) / "map.json")
+            map_path = str(Path(tmp) / ".scrub-map.json")
             source_env = Path(tmp) / ".env"
             target_env = Path(tmp) / "out" / ".env.fixed"
             api_secret = "sk_live_" "51H8xYzAbCdEfGhIjKlMnOpQrStUvWxYz"
@@ -168,7 +168,7 @@ class TestMCPServer(unittest.TestCase):
 
     def test_restore_text_disabled_and_paths_confined_by_default(self) -> None:
         with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as outside:
-            inside_map = str(Path(tmp) / "map.json")
+            inside_map = str(Path(tmp) / ".scrub-map.json")
             outside_map = str(Path(outside) / "map.json")
             outside_target = str(Path(outside) / "out.env")
             requests = [
@@ -241,6 +241,36 @@ class TestMCPServer(unittest.TestCase):
             outside_map_error = responses[3]["result"]
             self.assertTrue(outside_map_error["isError"])
             self.assertIn("must be inside the workspace", outside_map_error["content"][0]["text"])
+
+
+    def test_map_path_must_use_the_guard_protected_name(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            requests = [
+                {
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "scrub_text",
+                        "arguments": {
+                            "text": "token=ghp_1234567890abcdef1234567890abcdef1234",
+                            "map_path": str(Path(tmp) / "custom-name.json"),
+                        },
+                    },
+                }
+            ]
+            stdin_buf = io.StringIO("\n".join(json.dumps(r) for r in requests) + "\n")
+            stdout_buf = io.StringIO()
+            with patch.dict(
+                os.environ,
+                {"SCRUB_WORKSPACE": tmp, "SCRUB_CONFIG": str(Path(tmp) / "defaults.json")},
+                clear=False,
+            ):
+                code = serve_stdio(stdin=stdin_buf, stdout=stdout_buf)
+            self.assertEqual(code, 0)
+            response = json.loads(stdout_buf.getvalue().splitlines()[0])
+            self.assertTrue(response["result"]["isError"])
+            self.assertIn("must be named .scrub-map.json", response["result"]["content"][0]["text"])
 
 
 if __name__ == "__main__":

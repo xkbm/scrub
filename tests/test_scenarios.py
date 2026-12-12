@@ -74,7 +74,7 @@ class TestScenarios(unittest.TestCase):
                 "GITLAB_TOKEN=glpat-AbCdEfGhIjKlMnOpQrSt12\n",
                 encoding="utf-8",
             )
-            map_file = tmp_path / "map.json"
+            map_file = tmp_path / ".scrub-map.json"
             out_file = tmp_path / "restored.env"
 
             # 1) --check on clean file -> exit 0

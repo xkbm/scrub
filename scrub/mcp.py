@@ -19,6 +19,9 @@ _SERVER_INFO = {
     "version": __version__,
 }
 
+# Name reserved for reversible maps: the OpenCode guard blocks reads of it.
+_MAP_NAME = ".scrub-map.json"
+
 _TOOLS = [
     {
         "name": "scrub_text",
@@ -184,6 +187,20 @@ def _required_workspace_path(args: dict[str, Any], key: str) -> Path:
     return path
 
 
+def _map_path(args: dict[str, Any], *, required: bool = False) -> Path | None:
+    """Resolve a map path and force the guard-protected default name.
+
+    An agent that may pick the map filename could otherwise write a map to a
+    path the guard does not block, then read it back to recover the values.
+    """
+    path = _required_workspace_path(args, "map_path") if required else _optional_workspace_path(args, "map_path")
+    if path is None:
+        return None
+    if path.name != _MAP_NAME:
+        raise ValueError(f"map_path must be named {_MAP_NAME} so the agent guard can block reads")
+    return path
+
+
 def _error(message: str) -> dict[str, Any]:
     return {"isError": True, "content": [{"type": "text", "text": message}]}
 
@@ -252,7 +269,7 @@ def _handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
                 "Secrets stay in the encrypted vault and are restored only through broker profiles."
             )
         try:
-            map_path = _optional_workspace_path(args, "map_path")
+            map_path = _map_path(args)
         except ValueError as exc:
             return _error(str(exc))
         existing: dict[str, str] | None = None
@@ -315,10 +332,14 @@ def _handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
         if not file_path.is_file():
             return _error(f"File not found: {file_path}")
         raw = file_path.read_text(encoding="utf-8", errors="replace")
+        try:
+            map_path = _map_path(args)
+        except ValueError as exc:
+            return _error(str(exc))
         forwarded: dict[str, Any] = {
             "text": raw,
             "allow": args.get("allow", []),
-            "map_path": args.get("map_path"),
+            "map_path": str(map_path) if map_path is not None else None,
         }
         if "strict" in args:
             forwarded["strict"] = args["strict"]
@@ -335,7 +356,7 @@ def _handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
         if not allow_map:
             return _error("Map-based restoration is disabled in this project (security.allow_map = false).")
         try:
-            map_path = _required_workspace_path(args, "map_path")
+            map_path = _map_path(args, required=True)
         except ValueError as exc:
             return _error(str(exc))
         if not map_path.is_file():
@@ -353,7 +374,7 @@ def _handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
         if not allow_map:
             return _error("Map-based restoration is disabled in this project (security.allow_map = false).")
         try:
-            map_path = _required_workspace_path(args, "map_path")
+            map_path = _map_path(args, required=True)
             target_path = _required_workspace_path(args, "target_path")
         except ValueError as exc:
             return _error(str(exc))
