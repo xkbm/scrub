@@ -48,7 +48,7 @@ class InitTests(unittest.TestCase):
             self.assertIn('ctx.tool.hook("execute.before"', plugin_src)
             self.assertIn('ctx.tool.hook("execute.after"', plugin_src)
             self.assertIn(json.dumps(sys.executable), plugin_src)
-            self.assertIn(json.dumps(str(root)), plugin_src)
+            self.assertIn(json.dumps(str(root.resolve())), plugin_src)
             self.assertIn("cwd: WORKSPACE_ROOT", plugin_src)
             self.assertIn("ctx.location.directory", plugin_src)
             self.assertIn("function scrubValue", plugin_src)
