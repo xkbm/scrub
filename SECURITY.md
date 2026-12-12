@@ -4,6 +4,7 @@
 
 | Version | Supported |
 | --- | --- |
+| 1.3.x | Yes |
 | 1.2.x | Yes |
 | 1.1.x | No (upgrade; vault v1 is read-compatible) |
 | < 1.1 | No |
@@ -29,6 +30,7 @@ Do not open a public issue with secrets, vault files, passphrases, or reproducti
 - **Memory zeroization.** Python strings and process memory are not locked or reliably wiped.
 - **Passphrase recovery.** There is no recovery mechanism; losing the passphrase means losing the vault.
 - **Multi-user or hosted operation.** Scrub is a local, single-user tool.
+- **Detection as a guarantee.** Sanitizing is pattern-based: a value that does not look like a secret (for example a short fake key) can pass through untouched. The guard blocks direct reads of protected files, but it is not a sandbox: an agent with shell access can still try other paths. Keep real secrets out of the workspace and in the vault.
 
 ## Operational guidance
 

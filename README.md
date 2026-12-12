@@ -145,6 +145,8 @@ Then run profiles from CLI (`scrub run test`) or let OpenCode invoke `scrub_prof
 - `restore_to_file` — **disabled by default**: it writes plaintext to disk, which an agent could read back. Opt in with `security.allow_restore_to_file` and use only when the agent is trusted; it is always hidden in `--secure` mode.
 - `restore_text` — **disabled by default** because it returns plaintext secrets to the caller (`SCRUB_MCP_ALLOW_RESTORE_TEXT=1` to opt in)
 
+MCP calls that use a reversible map must use the reserved name `.scrub-map.json` (any other name is rejected) so the agent guard can block reads of the map itself.
+
 ## Configuration (`scrub config`)
 
 ```bash
