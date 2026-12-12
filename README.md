@@ -35,6 +35,14 @@ pipx install git+https://github.com/xkbm/scrub.git
 pip install git+https://github.com/xkbm/scrub.git
 ```
 
+## Quick Start (interactive)
+
+```bash
+scrub setup
+```
+
+Guided setup: installs the OpenCode guard, and if it finds a `.env` offers to move those secrets into the encrypted vault, writes `.env.example`, and can save a `dev` profile. A few questions, no JSON editing.
+
 ## Quick Start (CLI)
 
 ```bash
@@ -134,7 +142,7 @@ Then run profiles from CLI (`scrub run test`) or let OpenCode invoke `scrub_prof
 - `scrub_file` — read and sanitize a workspace file without modifying it
 - `scrub_profiles` — list approved broker profile names and descriptions (never secret values)
 - `scrub_run` — execute an approved broker profile with secret injection and scrubbed `stdout`/`stderr`
-- `restore_to_file` — restore placeholders to disk without returning secret values to the model *(hidden/disabled in `--secure` mode)*
+- `restore_to_file` — **disabled by default**: it writes plaintext to disk, which an agent could read back. Opt in with `security.allow_restore_to_file` and use only when the agent is trusted; it is always hidden in `--secure` mode.
 - `restore_text` — **disabled by default** because it returns plaintext secrets to the caller (`SCRUB_MCP_ALLOW_RESTORE_TEXT=1` to opt in)
 
 ## Configuration (`scrub config`)

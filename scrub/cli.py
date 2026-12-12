@@ -7,6 +7,7 @@ import copy
 import getpass
 import json
 import os
+import shlex
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -560,12 +561,83 @@ def _run_init(args: argparse.Namespace, force_uninstall: bool = False) -> int:
     return 0
 
 
+def _ask(prompt: str, *, default: bool) -> bool:
+    hint = " [Y/n] " if default else " [y/N] "
+    answer = input(prompt + hint).strip().lower()
+    if not answer:
+        return default
+    return answer in {"y", "yes", "s", "si", "sí"}
+
+
+def _save_profile(names: list[str], command: str, *, profile: str = "dev") -> Path:
+    """Store an approved broker profile in the global config."""
+    path = ensure_global_config()
+    raw = path.read_text(encoding="utf-8")
+    data = json.loads(raw) if raw.strip() else {}
+    data.setdefault("broker", {}).setdefault("profiles", {})[profile] = {
+        "description": "Run with vault secrets injected",
+        "command": shlex.split(command),
+        "secrets": names,
+    }
+    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return path
+
+
+def _run_setup(_args: argparse.Namespace) -> int:
+    if not sys.stdin.isatty():
+        print("[scrub] setup needs an interactive terminal; run it yourself, not through the agent.", file=sys.stderr)
+        return 2
+
+    root = Path.cwd()
+    _run_init(argparse.Namespace(path=None, project=False, secure=False, uninstall=False))
+
+    dotenv = root / ".env"
+    if not dotenv.is_file():
+        print("\n[scrub] No .env here. Protected files are blocked for the agent.")
+        print("[scrub] Restart OpenCode. Nothing else to configure.")
+        return 0
+
+    print(f"\n[scrub] Found {dotenv}")
+    if not _ask("Move its secrets into the encrypted vault?", default=True):
+        print("[scrub] Kept as is. Direct reads are blocked, but a shell can still reach it.")
+        return 0
+
+    settings = load_settings(None, include_project=False)
+    vault_path = resolve_vault_path(settings, root)
+    ensure_outside_workspace(vault_path, root)
+    crypto = {key: int(settings["vault"][key]) for key in ("scrypt_n", "scrypt_r", "scrypt_p")}
+    allow_env = bool(settings["vault"].get("allow_env_passphrase", False))
+    if vault_path.is_file():
+        vault = Vault.load(vault_path, _passphrase(allow_env=allow_env), **crypto)
+    else:
+        vault = Vault.create(vault_path, _passphrase(confirm=True, allow_env=allow_env), **crypto)
+
+    example = root / ".env.example"
+    names = vault.import_env(dotenv, to_example=None if example.exists() else example)
+    print(f"[scrub] Imported {len(names)} secret(s) into {vault_path}")
+    if example.is_file():
+        print(f"[scrub] Placeholder example: {example}")
+
+    command = input("\nCommand that needs these secrets (Enter to skip): ").strip()
+    if command:
+        _save_profile(names, command)
+        print("[scrub] Profile 'dev' saved. Start the broker with: scrub broker start")
+
+    if _ask(f"Delete the plaintext {dotenv.name} now?", default=False):
+        dotenv.unlink()
+        print("[scrub] Deleted. Make sure you have a backup if you still need it.")
+
+    print("\n[scrub] Done. Restart OpenCode so it reloads the config.")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="scrub",
         description="AI-ready reversible secret & PII sanitizer for logs, configs, and code.",
         epilog=(
             "Subcommands:\n"
+            "  scrub setup                             Interactive setup: guard, vault, profile\n"
             "  scrub init [--secure] [--path DIR]      Install the MCP server + OpenCode guard\n"
             "  scrub uninstall [--opencode]            Remove the OpenCode integration cleanly\n"
             "  scrub config init|show|path             Manage user/project customization\n"
@@ -740,6 +812,15 @@ def _build_sanitize_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _build_setup_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="scrub setup",
+        description="Interactive setup: guard, encrypted vault, and an optional run profile.",
+    )
+    parser.set_defaults(func=_run_setup)
+    return parser
+
+
 def _build_doctor_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="scrub doctor",
@@ -753,7 +834,7 @@ def _build_doctor_parser() -> argparse.ArgumentParser:
 def _main(argv: list[str] | None = None) -> int:
     args_list = list(sys.argv[1:] if argv is None else argv)
 
-    if args_list and args_list[0] in {"config", "vault", "broker", "run", "sanitize", "doctor"}:
+    if args_list and args_list[0] in {"config", "vault", "broker", "run", "sanitize", "doctor", "setup"}:
         sub = args_list[0]
         parsers = {
             "config": _build_config_parser,
@@ -762,6 +843,7 @@ def _main(argv: list[str] | None = None) -> int:
             "run": _build_run_parser,
             "sanitize": _build_sanitize_parser,
             "doctor": _build_doctor_parser,
+            "setup": _build_setup_parser,
         }
         args = parsers[sub]().parse_args(args_list[1:])
         return int(args.func(args))

@@ -33,7 +33,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "scrub_tool_outputs": True,
         "allow_map": True,
         "allow_restore_text": False,
-        "allow_restore_to_file": True,
+        # Off by default: an agent could otherwise write plaintext to disk and
+        # read it back, bypassing the file guard.
+        "allow_restore_to_file": False,
         "blocked_paths": [
             "**/.env",
             "**/.env.*",

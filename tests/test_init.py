@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from scrub.cli import main
+from scrub.cli import _save_profile, main
 
 
 class InitTests(unittest.TestCase):
@@ -74,6 +74,21 @@ class InitTests(unittest.TestCase):
             self.assertEqual(len(data_after["permissions"]), 1)
             self.assertFalse(plugin.exists())
             self.assertFalse((root / ".opencode").exists())
+
+    def test_setup_requires_an_interactive_terminal(self) -> None:
+        with mock.patch("scrub.cli.sys.stdin") as fake_stdin:
+            fake_stdin.isatty.return_value = False
+            self.assertEqual(main(["setup"]), 2)
+
+    def test_setup_profile_is_written_to_global_config(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / "config.json"
+            with mock.patch.dict(os.environ, {"SCRUB_CONFIG": str(config)}):
+                _save_profile(["API_KEY", "DB_URL"], "npm run dev")
+            data = json.loads(config.read_text(encoding="utf-8"))
+            profile = data["broker"]["profiles"]["dev"]
+            self.assertEqual(profile["command"], ["npm", "run", "dev"])
+            self.assertEqual(profile["secrets"], ["API_KEY", "DB_URL"])
 
     def test_init_only_touches_opencode_files(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

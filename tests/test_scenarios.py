@@ -96,6 +96,11 @@ class TestScenarios(unittest.TestCase):
             self.assertEqual(dirty_proc.returncode, 1)
 
             # 3) Real stdio MCP subprocess blind roundtrip (scrub_file -> restore_to_file)
+            global_config = tmp_path / "global.json"
+            global_config.write_text(
+                json.dumps({"security": {"allow_restore_to_file": True}}),
+                encoding="utf-8",
+            )
             mcp_requests = [
                 {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}},
                 {
@@ -127,7 +132,7 @@ class TestScenarios(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 check=False,
-                env={**os.environ, "SCRUB_WORKSPACE": str(tmp_path)},
+                env={**os.environ, "SCRUB_WORKSPACE": str(tmp_path), "SCRUB_CONFIG": str(global_config)},
             )
             self.assertEqual(mcp_proc.returncode, 0, mcp_proc.stderr)
             self.assertNotIn("glpat-AbCdEfGhIjKlMnOpQrSt12", mcp_proc.stdout)

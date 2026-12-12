@@ -20,7 +20,7 @@ class TestMCPServer(unittest.TestCase):
 
             global_config = Path(tmp) / "global.json"
             global_config.write_text(
-                json.dumps({"security": {"allow_restore_text": True}}),
+                json.dumps({"security": {"allow_restore_text": True, "allow_restore_to_file": True}}),
                 encoding="utf-8",
             )
 
@@ -108,6 +108,11 @@ class TestMCPServer(unittest.TestCase):
             api_secret = "sk_live_" "51H8xYzAbCdEfGhIjKlMnOpQrStUvWxYz"
             db_secret = "postgres://admin:super_secret_pw@db.internal:5432/prod"
             source_env.write_text(f"API_KEY={api_secret}\nDATABASE_URL={db_secret}\n", encoding="utf-8")
+            global_config = Path(tmp) / "global.json"
+            global_config.write_text(
+                json.dumps({"security": {"allow_restore_to_file": True}}),
+                encoding="utf-8",
+            )
 
             requests = [
                 {
@@ -136,7 +141,7 @@ class TestMCPServer(unittest.TestCase):
             stdin_buf = io.StringIO("\n".join(json.dumps(r) for r in requests) + "\n")
             stdout_buf = io.StringIO()
 
-            with patch.dict(os.environ, {"SCRUB_WORKSPACE": tmp}, clear=False):
+            with patch.dict(os.environ, {"SCRUB_WORKSPACE": tmp, "SCRUB_CONFIG": str(global_config)}, clear=False):
                 code = serve_stdio(stdin=stdin_buf, stdout=stdout_buf)
             self.assertEqual(code, 0)
 
@@ -204,7 +209,11 @@ class TestMCPServer(unittest.TestCase):
             stdout_buf = io.StringIO()
             with patch.dict(
                 os.environ,
-                {"SCRUB_WORKSPACE": tmp, "SCRUB_MCP_ALLOW_RESTORE_TEXT": ""},
+                {
+                    "SCRUB_WORKSPACE": tmp,
+                    "SCRUB_CONFIG": str(Path(tmp) / "defaults.json"),
+                    "SCRUB_MCP_ALLOW_RESTORE_TEXT": "",
+                },
                 clear=False,
             ):
                 code = serve_stdio(stdin=stdin_buf, stdout=stdout_buf)
@@ -215,9 +224,10 @@ class TestMCPServer(unittest.TestCase):
 
             tool_names = {t["name"] for t in responses[0]["result"]["tools"]}
             self.assertNotIn("restore_text", tool_names)
+            self.assertNotIn("restore_to_file", tool_names)
             self.assertEqual(
                 tool_names,
-                {"scrub_text", "scrub_file", "restore_to_file", "scrub_profiles", "scrub_run"},
+                {"scrub_text", "scrub_file", "scrub_profiles", "scrub_run"},
             )
 
             disabled = responses[1]["result"]
@@ -226,7 +236,7 @@ class TestMCPServer(unittest.TestCase):
 
             outside_target_error = responses[2]["result"]
             self.assertTrue(outside_target_error["isError"])
-            self.assertIn("must be inside the workspace", outside_target_error["content"][0]["text"])
+            self.assertIn("disabled in this project", outside_target_error["content"][0]["text"])
 
             outside_map_error = responses[3]["result"]
             self.assertTrue(outside_map_error["isError"])
