@@ -148,7 +148,7 @@ Set `"placeholder_mode": "opaque"` under `detection` if you prefer randomized `<
 ## Security Model
 
 - **What `scrub` guarantees:** In `--secure` mode with the broker running, secrets are encrypted at rest outside the workspace with AES-256-GCM (scrypt KDF), never stored in `.scrub-map.json`, never returned by `scrub_profiles` / `scrub_run` / `restore_text`, and scrubbed (including encoded variants) from tool and profile outputs. Legacy v1 vaults are read-only until `scrub vault migrate` re-encrypts them with a verified backup.
-- **What `scrub` does not replace:** Path/command hooks and MCP policies are an application-layer defense, not an OS sandbox. If an agent has unrestricted shell, file-write, or network-egress permissions on the same OS account, it can still run custom scripts or exfiltrate reachable files. For a hard isolation boundary, run the agent in a separate OS user/container without access to the vault or passphrase.
+- **What `scrub` does not replace:** Path/command hooks and MCP policies are an application-layer defense, not an OS sandbox. If an agent has unrestricted shell, file-write, or network-egress permissions on the same OS account, it can still run custom scripts or exfiltrate reachable files. Scrub deliberately does not add a second OS user, service, or container. For a hard isolation boundary, run the agent in a separate OS user/container without access to the vault or passphrase. See [SECURITY.md](SECURITY.md).
 
 ## Performance
 
