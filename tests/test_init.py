@@ -39,6 +39,8 @@ class InitTests(unittest.TestCase):
             self.assertIn("scrub", data["mcp"]["servers"])
             self.assertEqual(data["mcp"]["servers"]["scrub"]["type"], "local")
             self.assertFalse(data["mcp"]["servers"]["scrub"]["codemode"])
+            # Absolute command: OpenCode may not inherit the shell PATH.
+            self.assertTrue(Path(data["mcp"]["servers"]["scrub"]["command"][0]).is_absolute())
             self.assertEqual(data["permissions"][0]["resource"], "git status")
             rules = [(r["action"], r["resource"], r["effect"]) for r in data["permissions"]]
             self.assertIn(("read", "*.env", "deny"), rules)

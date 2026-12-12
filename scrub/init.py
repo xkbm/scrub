@@ -264,8 +264,10 @@ def _build_opencode_plugin_ts(
 
 
 def _scrub_cmd_parts() -> list[str]:
-    if shutil.which("scrub"):
-        return ["scrub"]
+    # Absolute paths: OpenCode may not inherit the shell PATH that has `scrub`.
+    found = shutil.which("scrub")
+    if found:
+        return [found]
     return [sys.executable, "-m", "scrub"]
 
 
