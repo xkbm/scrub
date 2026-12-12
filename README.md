@@ -35,6 +35,8 @@ pipx install git+https://github.com/xkbm/scrub.git
 pip install git+https://github.com/xkbm/scrub.git
 ```
 
+> PyPI publication: the `scrub-agent` project uses a [Trusted Publisher](https://docs.pypi.org/trusted-publishers/). Releases tagged `v*` are published by `.github/workflows/publish.yml`; no PyPI password is stored in GitHub.
+
 ## Quick Start (interactive)
 
 ```bash
