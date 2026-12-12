@@ -22,14 +22,15 @@
 
 Instead of destroying context with `***`, `scrub` replaces sensitive values with **deterministic, consistent placeholders** so an AI can still trace relationships across files and logs—without seeing the underlying credentials:
 
-```diff
-- DATABASE_URL=postgres://admin:Sup3rS3cret!@203.0.113.42:5432/prod
-- ADMIN_EMAIL=alice@acme.example
-+ DATABASE_URL=<DB_URL_1>
-+ ADMIN_EMAIL=<EMAIL_1>
-```
+<div align="center">
+  <img src="assets/terminal-demo.svg" alt="OpenCode + scrub-guard animated terminal demo" width="820" />
+</div>
 
 ## Two Modes
+
+<div align="center">
+  <img src="assets/architecture-flow.svg" alt="scrub-guard and broker animated architecture flow" width="820" />
+</div>
 
 | Feature | Standard (`scrub init`) | Secure Broker (`scrub init --secure`) |
 |---|---|---|
