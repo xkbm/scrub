@@ -1,5 +1,8 @@
 # scrub
 
+> [!WARNING]
+> **Under active development:** This project is still in development and is not yet recommended for use.
+
 [![CI](https://github.com/xkbm/scrub/actions/workflows/ci.yml/badge.svg)](https://github.com/xkbm/scrub/actions/workflows/ci.yml)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](#why-scrub)
