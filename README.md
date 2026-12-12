@@ -23,7 +23,10 @@ Instead of destroying context with `***`, `scrub` replaces sensitive values with
 
 ```bash
 # Run without installing
-uvx --from git+https://github.com/xkbm/scrub.git scrub --help
+uvx --from scrub-agent scrub --help
+
+# Install globally with pipx
+pipx install scrub-agent
 
 # Install globally
 pipx install git+https://github.com/xkbm/scrub.git

@@ -712,10 +712,14 @@ def _build_broker_parser() -> argparse.ArgumentParser:
     start = sub.add_parser("start", help="Start the broker in the foreground.")
     start.add_argument("--workspace", default=".", help="Project root (default: current directory).")
     start.set_defaults(func=_run_broker)
-    for action, func in (("status", _run_broker), ("stop", _run_broker), ("profiles", _run_broker)):
-        cmd = sub.add_parser(action)
+    for action, text in (
+        ("status", "Report whether the broker is running."),
+        ("stop", "Ask the running broker to stop."),
+        ("profiles", "List approved broker profiles."),
+    ):
+        cmd = sub.add_parser(action, help=text)
         cmd.add_argument("--workspace", default=".")
-        cmd.set_defaults(func=func)
+        cmd.set_defaults(func=_run_broker)
     return parser
 
 
