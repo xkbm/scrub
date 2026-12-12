@@ -74,7 +74,7 @@ scrub uninstall --project
 ```
 
 What `scrub init` configures:
-- **`opencode.json`**: registers `mcp.servers.scrub` (`codemode: false`) and adds `permissions` rules blocking direct reads of `.env*`, `.scrub-map.json*`, `*.pem`, `*.key`, `.scrubconfig.json`, and `.opencode/plugins/scrub-guard/*`.
+- **`opencode.json`**: registers `mcp.servers.scrub` (`codemode: false`) and adds native OpenCode `permissions` rules that deny `read`/`edit` of `.env*` (except `.env.example`/`.sample`/`.template`), `.scrub-map.json*`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `.npmrc`, `.pypirc`, `.netrc`, `.scrubconfig.json`, `vault.json`, `vault.bin`, and the guard plugin's own files. OpenCode enforces these even if the plugin is not loaded.
 - **`.opencode/plugins/scrub-guard/index.ts`**: installs a V2 `@opencode/plugin` guard that blocks sensitive file reads and shell commands in `execute.before` and scrubs tool outputs in `execute.after` (failing closed by default if the sanitizer cannot run).
 - **`.scrubconfig.json`**: stores project detection/security policies (`--secure` enables `sanitizer: "broker"`, `mode: "strict"`, `allow_map: false`, `allow_restore_to_file: false`).
 

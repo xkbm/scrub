@@ -40,6 +40,15 @@ class InitTests(unittest.TestCase):
             self.assertEqual(data["mcp"]["servers"]["scrub"]["type"], "local")
             self.assertFalse(data["mcp"]["servers"]["scrub"]["codemode"])
             self.assertEqual(data["permissions"][0]["resource"], "git status")
+            rules = [(r["action"], r["resource"], r["effect"]) for r in data["permissions"]]
+            self.assertIn(("read", "*.env", "deny"), rules)
+            self.assertIn(("edit", "*.env", "deny"), rules)
+            self.assertIn(("read", "*/vault.json", "deny"), rules)
+            # Allows must come after the deny they soften (last match wins).
+            self.assertLess(
+                rules.index(("read", "*.env.*", "deny")),
+                rules.index(("read", "*.env.example", "allow")),
+            )
 
             plugin = root / ".opencode" / "plugins" / "scrub-guard" / "index.ts"
             self.assertTrue(plugin.is_file())

@@ -20,17 +20,37 @@ from .config import (
     write_config,
 )
 
+# OpenCode applies the last matching permission, so allows follow their denies.
+# `*` also matches `/` in OpenCode patterns, so "*" prefixes cover any directory.
+_SECRET_SUFFIXES = (
+    "*.scrub-map.json*",
+    "*.env",
+    "*.env.*",
+    "*.pem",
+    "*.key",
+    "*.p12",
+    "*.pfx",
+    "*.npmrc",
+    "*.pypirc",
+    "*.netrc",
+    "*.scrubconfig.json",
+    "*/vault.json",
+    "vault.json",
+    "*/vault.bin",
+    "vault.bin",
+    "*/plugins/scrub-guard/*",
+    "*/opencode.json",
+    "*/opencode.jsonc",
+)
 _OPENCODE_SCRUB_PERMISSIONS: tuple[dict[str, str], ...] = (
-    {"action": "read", "resource": "*.scrub-map.json*", "effect": "deny"},
-    {"action": "read", "resource": "*.env", "effect": "deny"},
-    {"action": "read", "resource": "*.env.*", "effect": "deny"},
+    *({"action": "read", "resource": p, "effect": "deny"} for p in _SECRET_SUFFIXES),
     {"action": "read", "resource": "*.env.example", "effect": "allow"},
     {"action": "read", "resource": "*.env.sample", "effect": "allow"},
     {"action": "read", "resource": "*.env.template", "effect": "allow"},
-    {"action": "read", "resource": "*.pem", "effect": "deny"},
-    {"action": "read", "resource": "*.key", "effect": "deny"},
-    {"action": "read", "resource": "*.scrubconfig.json", "effect": "deny"},
-    {"action": "read", "resource": "*.opencode/plugins/scrub-guard/*", "effect": "deny"},
+    *({"action": "edit", "resource": p, "effect": "deny"} for p in _SECRET_SUFFIXES),
+    {"action": "edit", "resource": "*.env.example", "effect": "allow"},
+    {"action": "edit", "resource": "*.env.sample", "effect": "allow"},
+    {"action": "edit", "resource": "*.env.template", "effect": "allow"},
 )
 
 _OPENCODE_PLUGIN_TS = """\
