@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from scrub.crypto import VaultAuthError, decrypt_bytes, decrypt_json, encrypt_bytes, encrypt_json
 from scrub.vault import Vault, VaultError, ensure_outside_workspace, parse_dotenv
@@ -130,6 +132,31 @@ class CryptoAndVaultTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(VaultError):
                 Vault.create(Path(tmp) / "vault.json", "short", scrypt_n=1024)
+
+    def test_migration_rolls_back_when_commit_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "vault.json"
+            payload = {"version": 1, "updated_at": "2026-01-01T00:00:00+00:00", "secrets": {"A": "1"}}
+            path.write_text(json.dumps(encrypt_json(payload, "legacy-pass-123", version=1, n=1024)), encoding="utf-8")
+            original = path.read_bytes()
+            vault = Vault.load(path, "legacy-pass-123")
+
+            real_replace = os.replace
+            calls = {"count": 0}
+
+            def flaky_replace(src: object, dst: object) -> None:
+                calls["count"] += 1
+                if calls["count"] == 1:
+                    raise OSError("simulated disk failure")
+                real_replace(src, dst)
+
+            with mock.patch("scrub.vault.os.replace", side_effect=flaky_replace):
+                with self.assertRaises(OSError):
+                    vault.migrate()
+
+            self.assertEqual(path.read_bytes(), original)
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["version"], 1)
+            self.assertTrue((Path(tmp) / "vault.json.v1.bak").is_file())
 
 
 if __name__ == "__main__":
