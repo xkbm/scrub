@@ -129,12 +129,24 @@ _TOOLS = [
 
 
 def _settings() -> dict[str, Any]:
-    return load_settings(_workspace_root(), include_project=True)
+    settings = load_settings(_workspace_root(), include_project=True)
+    security = settings.get("security", {})
+    if security.get("sanitizer") == "broker":
+        # Broker mode never permits plaintext restoration, regardless of
+        # project-level or environment-level overrides.
+        security["allow_map"] = False
+        security["allow_restore_text"] = False
+        security["allow_restore_to_file"] = False
+    return settings
 
 
-def _allow_restore_text() -> bool:
-    value = os.environ.get("SCRUB_MCP_ALLOW_RESTORE_TEXT", "").strip().lower()
-    return value in {"1", "true", "yes", "on"}
+def _restore_text_allowed(settings: dict[str, Any]) -> bool:
+    """Return whether the trusted effective policy enables plaintext restore."""
+    security = settings.get("security", {})
+    if security.get("sanitizer") == "broker":
+        return False
+    return bool(security.get("allow_restore_text", False))
+
 
 
 def _workspace_root() -> Path:
@@ -176,14 +188,6 @@ def _error(message: str) -> dict[str, Any]:
     return {"isError": True, "content": [{"type": "text", "text": message}]}
 
 
-def _broker_alive() -> bool:
-    try:
-        response = broker_request(broker_address(_workspace_root()), {"op": "ping"}, timeout=2)
-    except BrokerError:
-        return False
-    return bool(response.get("ok"))
-
-
 def _broker_scrub(text: str) -> dict[str, Any] | None:
     """Redact through the broker, which knows the real vault values."""
     try:
@@ -199,16 +203,25 @@ def _broker_scrub(text: str) -> dict[str, Any] | None:
 
 def _tools() -> list[dict[str, Any]]:
     try:
-        security = _settings()["security"]
+        settings = _settings()
+        security = settings["security"]
     except (ConfigError, OSError, ValueError):
-        security = {}
+        settings = {
+            "security": {
+                "allow_map": False,
+                "allow_restore_text": False,
+                "allow_restore_to_file": False,
+            }
+        }
+        security = settings["security"]
     hidden: set[str] = set()
     allow_map = bool(security.get("allow_map", True))
-    if not allow_map or not _allow_restore_text():
+    if not allow_map or not _restore_text_allowed(settings):
         hidden.add("restore_text")
     if not allow_map or not security.get("allow_restore_to_file", True):
         hidden.add("restore_to_file")
     return [tool for tool in _TOOLS if tool["name"] not in hidden]
+
 
 
 def _handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
@@ -218,11 +231,24 @@ def _handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
         return _error(f"Invalid scrub configuration: {exc}")
     security = settings["security"]
     allow_map = bool(security.get("allow_map", True))
+    allow_restore_text = _restore_text_allowed(settings)
+    broker_mode = security.get("sanitizer") == "broker"
+    if broker_mode:
+        allow_map = False
+        allow_restore_text = False
+
+
+
 
     if name == "scrub_text":
         if args.get("map_path") and not allow_map:
             return _error(
                 "map_path is disabled in this project (security.allow_map = false). "
+                "Secrets stay in the encrypted vault and are restored only through broker profiles."
+            )
+        if args.get("map_path") and broker_mode:
+            return _error(
+                "map_path is disabled in broker mode. "
                 "Secrets stay in the encrypted vault and are restored only through broker profiles."
             )
         try:
@@ -238,13 +264,7 @@ def _handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
         raw_text = str(args["text"])
 
         strict_mode = security.get("mode") == "strict"
-        broker_mode = security.get("sanitizer") == "broker"
-        broker_result = _broker_scrub(raw_text)
-        if broker_result is None and broker_mode and strict_mode:
-            return _error(
-                "The scrub broker is not running, so this output cannot be sanitized safely. "
-                "Start it with `scrub broker start` in a separate terminal. Nothing was returned."
-            )
+        broker_result = _broker_scrub(raw_text) if broker_mode else None
 
         if broker_result is not None:
             # The broker removes exact vault values before generic rules and
@@ -252,6 +272,11 @@ def _handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
             sanitized_text = broker_result["text"]
             total = broker_result["redactions"]
             findings = []
+        elif broker_mode:
+            return _error(
+                "The scrub broker is not running, so this output cannot be sanitized safely. "
+                "Start it with `scrub broker start` in a separate terminal. Nothing was returned."
+            )
         else:
             res = scrub_text(
                 raw_text,
@@ -302,10 +327,10 @@ def _handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
         return _handle_tool_call("scrub_text", forwarded)
 
     if name == "restore_text":
-        if not _allow_restore_text():
+        if not allow_restore_text:
             return _error(
                 "restore_text is disabled by default because it returns secret values to the model. "
-                "Use restore_to_file, or set SCRUB_MCP_ALLOW_RESTORE_TEXT=1 to enable it."
+                "Enable security.allow_restore_text in the global scrub configuration only if this is intentional."
             )
         if not allow_map:
             return _error("Map-based restoration is disabled in this project (security.allow_map = false).")
@@ -320,7 +345,7 @@ def _handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
         return {"content": [{"type": "text", "text": restored}]}
 
     if name == "restore_to_file":
-        if not security.get("allow_restore_to_file", True):
+        if security.get("sanitizer") == "broker" or not security.get("allow_restore_to_file", True):
             return _error(
                 "restore_to_file is disabled in this project (security.allow_restore_to_file = false). "
                 "Restored secrets would land in the workspace, so use a broker profile instead."
@@ -353,14 +378,28 @@ def _handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
         return {"content": [{"type": "text", "text": json.dumps(payload, indent=2, ensure_ascii=False)}]}
 
     if name == "scrub_profiles":
-        profiles = sorted(settings.get("broker", {}).get("profiles", {}))
-        descriptions = {
-            name: str(settings["broker"]["profiles"][name].get("description", ""))
-            for name in profiles
-        }
+        try:
+            response = broker_request(
+                broker_address(_workspace_root()), {"op": "profiles"}, timeout=5
+            )
+        except BrokerError as exc:
+            return _error(str(exc))
+        if not response.get("ok"):
+            return _error(str(response.get("error", "broker error")))
+        profiles = response.get("profiles", [])
+        if not isinstance(profiles, list):
+            return _error("Invalid broker profiles response")
         payload = {
-            "profiles": [{"name": name, "description": descriptions[name]} for name in profiles],
-            "broker_running": _broker_alive(),
+            "profiles": [
+                {
+                    "name": str(profile.get("name", "")),
+                    "description": str(profile.get("description", "")),
+                }
+                for profile in profiles
+                if isinstance(profile, dict)
+            ],
+            "broker_running": True,
+            "user_id": response.get("user_id"),
         }
         return {"content": [{"type": "text", "text": json.dumps(payload, indent=2, ensure_ascii=False)}]}
 

@@ -32,6 +32,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "workspace_only": True,
         "scrub_tool_outputs": True,
         "allow_map": True,
+        "allow_restore_text": False,
         "allow_restore_to_file": True,
         "blocked_paths": [
             "**/.env",
@@ -60,7 +61,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
             r"(?:^|[\s'\"/\\])\.scrub-map\.json(?:\.bak)?(?=$|[\s'\"])",
             r"[^\s'\"]+\.(?:pem|key|p12|pfx)(?=$|[\s'\"])",
             r"(?:^|[;&|]\s*)(?:printenv|env|set)(?:\s*$|\s*[|>&;])",
-            r"\bscrub(?:\.exe)?\s+(?:vault|broker|config|init|uninstall|restore)\b",
+            r"\b(?:python(?:3(?:\.\d+)?)?\s+-m\s+)?scrub(?:\.cli)?(?:\.exe)?\s+(?:vault|broker|config|init|uninstall|restore)\b",
             r"\b(?:get-childitem|gci|dir|ls)\s+env:",
             r"\b(?:cat|type|more|get-content|gc)\b[^\n]*(?:\.env|\.scrub-map|vault\.json|\.pem|\.key|\.scrubconfig\.json)\b",
             r"\bSCRUB_VAULT(?:_PASSPHRASE)?\b",
@@ -222,6 +223,9 @@ def validate_config(data: dict[str, Any]) -> dict[str, Any]:
     _validate_placeholder_format(str(detection.get("placeholder_format", DEFAULT_PLACEHOLDER_FORMAT)))
     if detection.get("placeholder_mode", "indexed") not in {"indexed", "opaque"}:
         raise ConfigError("detection.placeholder_mode must be indexed or opaque")
+    _validate_opaque_placeholder_format(
+        str(detection.get("opaque_placeholder_format", "<{category}_REDACTED_{token}>"))
+    )
     rules = detection.get("rules", [])
     if not isinstance(rules, list):
         raise ConfigError("detection.rules must be an array")
@@ -245,6 +249,9 @@ def validate_config(data: dict[str, Any]) -> dict[str, Any]:
         values = security.get(key, [])
         if not isinstance(values, list) or not all(isinstance(item, str) for item in values):
             raise ConfigError(f"security.{key} must be an array of strings")
+    for key in ("allow_map", "allow_restore_text", "allow_restore_to_file"):
+        if not isinstance(security.get(key, False), bool):
+            raise ConfigError(f"security.{key} must be a boolean")
     for index, pattern in enumerate(security.get("blocked_commands", [])):
         try:
             re.compile(pattern)
@@ -286,6 +293,10 @@ def validate_config(data: dict[str, Any]) -> dict[str, Any]:
             raise ConfigError(f"broker.profiles.{name}.timeout must be positive")
         if "allow_extra_args" in profile and not isinstance(profile["allow_extra_args"], bool):
             raise ConfigError(f"broker.profiles.{name}.allow_extra_args must be a boolean")
+        if "inherit_env" in profile and profile["inherit_env"] is not False:
+            raise ConfigError(
+                f"broker.profiles.{name}.inherit_env must be false; broker profiles use a minimal environment"
+            )
         args_pattern = profile.get("args_pattern")
         if args_pattern is not None:
             if not isinstance(args_pattern, str):
@@ -310,10 +321,55 @@ def load_settings(
     ppath = Path(project_path).expanduser().resolve() if project_path else project_config_path(root_path)
 
     data = copy.deepcopy(DEFAULT_CONFIG)
-    if gpath.is_file():
-        _deep_merge(data, _read_json(gpath))
-    if include_project and ppath.is_file() and ppath != gpath:
-        _deep_merge(data, _read_json(ppath))
+    global_data = _read_json(gpath) if gpath.is_file() else {}
+    project_data = _read_json(ppath) if include_project and ppath.is_file() and ppath != gpath else {}
+    if global_data:
+        _deep_merge(data, global_data)
+    if project_data:
+        _deep_merge(data, project_data)
+
+    # Security controls are monotonic across configuration layers: a project
+    # may disable an optional capability, but it cannot re-enable one that the
+    # global policy forbids. A globally secure broker policy likewise cannot
+    # be weakened by a project file.
+    global_security = global_data.get("security", {})
+    project_security = project_data.get("security", {})
+    global_effective_security = copy.deepcopy(DEFAULT_CONFIG["security"])
+    if isinstance(global_security, dict):
+        _deep_merge(global_effective_security, global_security)
+    project_effective_security = copy.deepcopy(global_effective_security)
+    if isinstance(project_security, dict):
+        _deep_merge(project_effective_security, project_security)
+
+    # A global strict/broker posture cannot be weakened by a project. The
+    # same rule applies to fail-closed and map/restore switches: a project can
+    # tighten them, but cannot turn them back on.
+    if global_effective_security.get("mode") == "strict":
+        data["security"]["mode"] = "strict"
+    if global_effective_security.get("fail_closed") is True:
+        data["security"]["fail_closed"] = True
+    if global_effective_security.get("sanitizer") == "broker":
+        data["security"]["sanitizer"] = "broker"
+
+    # The global layer is the trust boundary for optional plaintext
+    # restoration. A project may disable it, but only an explicit global
+    # policy may enable it. Environment variables are not consulted for this
+    # decision.
+    for key in ("allow_map", "allow_restore_text", "allow_restore_to_file"):
+        if global_effective_security.get(key, False) is False:
+            data["security"][key] = False
+        if project_effective_security.get(key, False) is False:
+            data["security"][key] = False
+
+    # Any effective broker sanitizer is strict and map-free. This is applied
+    # after the layer merge so a project cannot opt out merely by leaving
+    # ``mode`` or the restore switches at their permissive defaults.
+    if data["security"].get("sanitizer") == "broker":
+        data["security"]["mode"] = "strict"
+        data["security"]["fail_closed"] = True
+        data["security"]["allow_map"] = False
+        data["security"]["allow_restore_text"] = False
+        data["security"]["allow_restore_to_file"] = False
 
     vault_override = os.environ.get("SCRUB_VAULT")
     if vault_override and vault_override.strip():
@@ -388,6 +444,9 @@ def build_scrub_config(
         allow=tuple(str(item) for item in detection.get("allow", [])) + tuple(allow),
         placeholder_format=str(detection.get("placeholder_format", DEFAULT_PLACEHOLDER_FORMAT)),
         placeholder_mode=str(detection.get("placeholder_mode", "indexed")),
+        opaque_placeholder_format=str(
+            detection.get("opaque_placeholder_format", "<{category}_REDACTED_{token}>")
+        ),
         custom_rules=_compile_custom_rules(settings),
     )
 
@@ -400,6 +459,7 @@ def secure_overrides() -> dict[str, Any]:
             "sanitizer": "broker",
             "fail_closed": True,
             "allow_map": False,
+            "allow_restore_text": False,
             "allow_restore_to_file": False,
         }
     }

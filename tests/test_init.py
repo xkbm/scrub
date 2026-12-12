@@ -49,7 +49,8 @@ class InitTests(unittest.TestCase):
             self.assertIn('ctx.tool.hook("execute.after"', plugin_src)
             self.assertIn(json.dumps(sys.executable), plugin_src)
             self.assertIn(json.dumps(str(root)), plugin_src)
-            self.assertIn("cwd: SCRUB_ROOT ?? process.cwd()", plugin_src)
+            self.assertIn("cwd: WORKSPACE_ROOT", plugin_src)
+            self.assertIn("ctx.location.directory", plugin_src)
             self.assertIn("function scrubValue", plugin_src)
             self.assertIn("output withheld", plugin_src)
             self.assertNotIn('["bash", "shell", "read", "grep"]', plugin_src)
@@ -116,7 +117,8 @@ class InitTests(unittest.TestCase):
                 self.assertTrue(global_plugin.is_file())
                 plugin_src = global_plugin.read_text(encoding="utf-8")
                 self.assertIn("const SCRUB_ROOT: string | null = null", plugin_src)
-                self.assertIn("cwd: SCRUB_ROOT ?? process.cwd()", plugin_src)
+                self.assertIn("cwd: WORKSPACE_ROOT", plugin_src)
+                self.assertIn("ctx.location.directory", plugin_src)
                 self.assertFalse((project_dir / "opencode.json").exists())
 
                 # Global --secure updates global scrub config and sets broker sanitizer

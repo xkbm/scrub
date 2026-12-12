@@ -108,6 +108,7 @@ class ScrubConfig:
     allow: tuple[str, ...] = ()
     placeholder_format: str = "<{category}_{index}>"
     placeholder_mode: str = "indexed"
+    opaque_placeholder_format: str = "<{category}_REDACTED_{token}>"
     custom_rules: tuple[tuple[str, re.Pattern[str], int], ...] = ()
 
 
@@ -146,10 +147,19 @@ def _placeholder_regex(placeholder_format: str) -> re.Pattern[str]:
     return re.compile(rf"^{escaped}$")
 
 
-_OPAQUE_PLACEHOLDER_RE = re.compile(r"^<[A-Z][A-Z0-9_]*_REDACTED_[0-9a-f]{24}>$")
+def _opaque_placeholder_regex(placeholder_format: str) -> re.Pattern[str]:
+    escaped = re.escape(placeholder_format)
+    escaped = escaped.replace(re.escape("{category}"), r"[A-Z][A-Z0-9_]*")
+    escaped = escaped.replace(re.escape("{token}"), r"[A-Za-z0-9_-]+")
+    return re.compile(rf"^{escaped}$")
 
 
-def _opaque_placeholder(category: str, original: str, mapping: dict[str, str]) -> str:
+def _opaque_placeholder(
+    category: str,
+    original: str,
+    mapping: dict[str, str],
+    placeholder_format: str,
+) -> str:
     """Create an opaque, stable-per-run placeholder without exposing an index.
 
     The token is random rather than derived from the secret. A fresh mapping is
@@ -158,7 +168,7 @@ def _opaque_placeholder(category: str, original: str, mapping: dict[str, str]) -
     """
     for _ in range(64):
         token = secrets.token_hex(12)
-        placeholder = f"<{category}_REDACTED_{token}>"
+        placeholder = placeholder_format.format(category=category, token=token)
         if placeholder not in mapping:
             return placeholder
     raise RuntimeError("Unable to allocate an opaque placeholder")
@@ -198,6 +208,7 @@ def scrub_text(text: str, config: ScrubConfig | None = None) -> ScrubResult:
         return False
 
     placeholder_re = _placeholder_regex(cfg.placeholder_format)
+    opaque_placeholder_re = _opaque_placeholder_regex(cfg.opaque_placeholder_format)
     p_to_orig: dict[str, str] = dict(cfg.existing_map or {})
     orig_to_p: dict[str, str] = {v: k for k, v in p_to_orig.items()}
     counters: dict[str, int] = {}
@@ -218,7 +229,12 @@ def scrub_text(text: str, config: ScrubConfig | None = None) -> ScrubResult:
         if original in orig_to_p:
             return orig_to_p[original]
         if cfg.placeholder_mode == "opaque":
-            placeholder = _opaque_placeholder(category, original, p_to_orig)
+            placeholder = _opaque_placeholder(
+                category,
+                original,
+                p_to_orig,
+                cfg.opaque_placeholder_format,
+            )
         else:
             idx = counters.get(category, 0) + 1
             counters[category] = idx
@@ -250,7 +266,12 @@ def scrub_text(text: str, config: ScrubConfig | None = None) -> ScrubResult:
         for match in pattern.finditer(text):
             s, e = match.span(group_idx)
             val = match.group(group_idx)
-            if not val or _is_allowed(val) or _is_already_placeholder(val, placeholder_re) or _OPAQUE_PLACEHOLDER_RE.fullmatch(val):
+            if (
+                not val
+                or _is_allowed(val)
+                or _is_already_placeholder(val, placeholder_re)
+                or opaque_placeholder_re.fullmatch(val)
+            ):
                 continue
             if category == "IP" and not cfg.strict and val in _SAFE_IPS:
                 continue
@@ -263,7 +284,11 @@ def scrub_text(text: str, config: ScrubConfig | None = None) -> ScrubResult:
         for match in _HIGH_ENTROPY_TOKEN_RE.finditer(text):
             s, e = match.span(0)
             val = match.group(0)
-            if _is_allowed(val) or _is_already_placeholder(val, placeholder_re) or _OPAQUE_PLACEHOLDER_RE.fullmatch(val):
+            if (
+                _is_allowed(val)
+                or _is_already_placeholder(val, placeholder_re)
+                or opaque_placeholder_re.fullmatch(val)
+            ):
                 continue
             has_digit = any(c.isdigit() for c in val)
             has_upper = any(c.isupper() for c in val)

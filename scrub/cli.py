@@ -8,11 +8,15 @@ import getpass
 import json
 import os
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 from . import __version__
 from .broker import (
     BrokerError,
+    broker_address,
+    broker_identity,
+    broker_request,
     profiles_client,
     run_client,
     sanitize_client,
@@ -37,6 +41,7 @@ from .crypto import VaultAuthError
 from .engine import load_allowlist, load_map, restore_text, save_map, scrub_text
 from .init import ensure_global_config, ensure_project_config, run_init
 from .mcp import serve_stdio
+from .platform_info import current_user_id
 from .vault import Vault, VaultError, ensure_outside_workspace, parse_dotenv, write_example
 
 _SKIP_DIRS = frozenset({".git", "__pycache__", ".venv", "venv", "node_modules", ".pytest_cache"})
@@ -81,15 +86,29 @@ def _read_inputs(paths: list[str]) -> tuple[str, list[str]]:
 
 
 def _run_restore(args: argparse.Namespace) -> int:
-    map_path = Path(args.map)
-    if not map_path.is_file():
-        print(f"scrub error: map file not found: {map_path}", file=sys.stderr)
+    workspace = Path.cwd().resolve()
+    settings = load_settings(workspace)
+    security = settings.get("security", {})
+    if security.get("sanitizer") == "broker" or not security.get("allow_map", True):
+        print(
+            "scrub error: restore is disabled in the effective configuration. "
+            "Use an approved broker profile instead.",
+            file=sys.stderr,
+        )
+        return 2
+    map_path = Path(args.map).expanduser()
+    try:
+        resolved_map = map_path.resolve()
+    except OSError:
+        resolved_map = map_path
+    if not resolved_map.is_file():
+        print(f"scrub error: map file not found: {resolved_map}", file=sys.stderr)
         return 2
     raw, missing = _read_inputs(args.files)
     if missing:
         print(f"scrub error: file(s) not found: {', '.join(missing)}", file=sys.stderr)
         return 2
-    mapping = load_map(map_path)
+    mapping = load_map(resolved_map)
     sys.stdout.write(restore_text(raw, mapping))
     return 0
 
@@ -100,65 +119,99 @@ def _run_scrub(args: argparse.Namespace) -> int:
         print(f"scrub error: file(s) not found: {', '.join(missing)}", file=sys.stderr)
         return 2
 
-    settings = load_settings(Path.cwd())
-    existing: dict[str, str] | None = None
+    workspace = Path.cwd().resolve()
+    settings = load_settings(workspace)
     map_path: Path | None = Path(args.map) if args.map else None
-    if map_path is not None and map_path.is_file():
-        existing = load_map(map_path)
+    broker_mode = settings["security"].get("sanitizer") == "broker"
 
-    allow_items = (
-        list(load_allowlist(Path(".scrubignore")))
-        + [str(item) for item in settings["detection"].get("allow", [])]
-        + list(args.allow or [])
-    )
+    if broker_mode:
+        # In broker mode the CLI must not create a reversible plaintext map.
+        # The broker is the only component that knows vault values and it
+        # returns sanitized text without a mapping.
+        if map_path is not None:
+            print(
+                "scrub error: --map is disabled in broker mode; use broker profiles instead.",
+                file=sys.stderr,
+            )
+            return 2
+        try:
+            response = broker_request(
+                broker_address(workspace),
+                {"op": "scrub", "text": raw},
+                timeout=30,
+            )
+        except BrokerError as exc:
+            print(f"scrub error: {exc}", file=sys.stderr)
+            return 3
+        if not response.get("ok"):
+            print(f"scrub error: {response.get('error', 'broker error')}", file=sys.stderr)
+            return 3
+        sanitized_text = str(response.get("text", ""))
+        total_redactions = int(response.get("redactions", 0))
+        findings: list[dict[str, object]] = []
+    else:
+        existing: dict[str, str] | None = None
+        if map_path is not None and map_path.is_file():
+            existing = load_map(map_path)
 
-    res = scrub_text(
-        raw,
-        build_scrub_config(
-            settings,
-            strict=args.strict,
-            entropy=args.entropy,
-            allow=tuple(allow_items),
-            existing_map=existing,
-        ),
-    )
+        allow_items = (
+            list(load_allowlist(Path(".scrubignore")))
+            + [str(item) for item in settings["detection"].get("allow", [])]
+            + list(args.allow or [])
+        )
 
-    if map_path is not None and res.mapping:
-        save_map(map_path, res.mapping)
+        res = scrub_text(
+            raw,
+            build_scrub_config(
+                settings,
+                strict=args.strict,
+                entropy=args.entropy,
+                allow=tuple(allow_items),
+                existing_map=existing,
+            ),
+        )
+        sanitized_text = res.text
+        total_redactions = res.total_redactions
+        findings = [
+            {"category": f.category, "placeholder": f.placeholder, "count": f.count}
+            for f in res.findings
+        ]
+
+        if map_path is not None and res.mapping:
+            save_map(map_path, res.mapping)
 
     if args.format == "json":
         payload = {
-            "total_redactions": res.total_redactions,
-            "findings": [
-                {"category": f.category, "placeholder": f.placeholder, "count": f.count}
-                for f in res.findings
-            ],
-            "text": res.text,
+            "total_redactions": total_redactions,
+            "findings": findings,
+            "text": sanitized_text,
         }
         sys.stdout.write(json.dumps(payload, indent=2, ensure_ascii=False) + "\n")
     elif args.format == "md":
         lines = [
-            f"<!-- scrub: {res.total_redactions} redaction(s) -->",
+            f"<!-- scrub: {total_redactions} redaction(s) -->",
             "```text",
-            res.text.rstrip("\n"),
+            sanitized_text.rstrip("\n"),
             "```",
         ]
-        if res.findings:
+        if findings:
             lines.append("")
             lines.append("| Placeholder | Category | Count |")
             lines.append("|---|---|---|")
-            for f in res.findings:
-                lines.append(f"| `{f.placeholder}` | {f.category} | {f.count} |")
+            for finding in findings:
+                lines.append(
+                    f"| `{finding['placeholder']}` | {finding['category']} | {finding['count']} |"
+                )
         sys.stdout.write("\n".join(lines) + "\n")
     else:
-        sys.stdout.write(res.text)
+        sys.stdout.write(sanitized_text)
         if not args.quiet:
             print(
-                f"[scrub] {res.total_redactions} redaction(s) across {len(res.findings)} unique secret/PII item(s).",
+                f"[scrub] {total_redactions} redaction(s) across {len(findings)} unique secret/PII item(s).",
                 file=sys.stderr,
             )
 
-    if args.check and res.total_redactions > 0:
+    if args.check and total_redactions > 0:
         return 1
     return 0
 
@@ -336,6 +389,127 @@ def _run_sanitize() -> int:
     return sanitize_client(settings, Path.cwd().resolve())
 
 
+def _doctor_check(
+    name: str,
+    ok: bool,
+    detail: str,
+    *,
+    warning: bool = False,
+) -> dict[str, object]:
+    return {"name": name, "ok": ok, "warning": warning, "detail": detail}
+
+
+def _run_doctor(args: argparse.Namespace) -> int:
+    workspace = Path(getattr(args, "path", ".")).resolve()
+    settings = load_settings(workspace, include_project=True)
+    security = settings["security"]
+    vault_path = resolve_vault_path(settings, workspace)
+    checks: list[dict[str, object]] = []
+
+    vault_outside = not _is_inside(vault_path, workspace)
+    checks.append(
+        _doctor_check(
+            "vault-outside-workspace",
+            vault_outside,
+            str(vault_path) if vault_outside else f"Vault is inside workspace: {vault_path}",
+        )
+    )
+
+    vault_exists = vault_path.is_file()
+    vault_encrypted = False
+    if vault_exists:
+        try:
+            envelope = json.loads(vault_path.read_text(encoding="utf-8"))
+            vault_encrypted = (
+                isinstance(envelope, dict)
+                and envelope.get("kdf") == "scrypt"
+                and "ciphertext" in envelope
+                and "tag" in envelope
+                and "secrets" not in envelope
+            )
+        except (OSError, json.JSONDecodeError):
+            vault_encrypted = False
+    checks.append(
+        _doctor_check(
+            "vault-encrypted",
+            vault_encrypted,
+            "Encrypted scrypt vault detected."
+            if vault_encrypted
+            else "Vault is missing or is not a valid encrypted scrub vault.",
+        )
+    )
+
+    broker_running = False
+    broker_user = ""
+    try:
+        response = broker_request(
+            broker_address(workspace),
+            {"op": "ping"},
+            timeout=5,
+        )
+        broker_running = bool(response.get("ok"))
+        broker_user = str(response.get("user_id", ""))
+    except BrokerError:
+        broker_running = False
+    checks.append(
+        _doctor_check(
+            "broker-running",
+            broker_running,
+            "Broker is running." if broker_running else "Broker is not running.",
+        )
+    )
+    local_user = current_user_id()
+    checks.append(
+        _doctor_check(
+            "broker-identity",
+            bool(broker_running and broker_user == local_user),
+            f"Agent identity: {local_user}; broker identity: {broker_user or 'unavailable'}.",
+            warning=not broker_running,
+        )
+    )
+
+    secure_posture = (
+        security.get("sanitizer") == "broker"
+        and security.get("mode") == "strict"
+        and security.get("fail_closed") is True
+        and security.get("allow_map") is False
+        and security.get("allow_restore_text") is False
+        and security.get("allow_restore_to_file") is False
+    )
+    checks.append(
+        _doctor_check(
+            "secure-posture",
+            secure_posture,
+            "Broker sanitizer, strict mode, fail-closed, and map/restore operations disabled."
+            if secure_posture
+            else "Effective configuration is not in the secure broker posture.",
+        )
+    )
+
+    map_candidates = sorted(workspace.rglob(".scrub-map.json*"))
+    checks.append(
+        _doctor_check(
+            "no-plaintext-map",
+            not map_candidates,
+            "No plaintext scrub map found in the workspace."
+            if not map_candidates
+            else "Plaintext scrub map found: "
+            + ", ".join(str(path.relative_to(workspace)) for path in map_candidates),
+        )
+    )
+
+    payload = {
+        "ok": all(bool(check["ok"]) for check in checks),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "workspace": str(workspace),
+        "vault_path": str(vault_path),
+        "identity": broker_identity(),
+        "checks": checks,
+    }
+    print(json.dumps(payload, indent=2, ensure_ascii=False))
+    return 0 if payload["ok"] else 1
+
+
 def _run_init(args: argparse.Namespace, force_uninstall: bool = False) -> int:
     uninstall = force_uninstall or getattr(args, "uninstall", False)
     project_mode = bool(getattr(args, "project", False) or getattr(args, "path", None) is not None)
@@ -387,6 +561,7 @@ def build_parser() -> argparse.ArgumentParser:
             "  scrub broker start|status|stop|profiles Start or inspect the secret broker\n"
             "  scrub run PROFILE [args...]             Run an approved broker profile\n"
             "  scrub sanitize                          Sanitize stdin through the broker\n"
+            "  scrub doctor                            Check vault, broker, identity, and secure posture\n"
             "  scrub restore -m MAP [files...]         Restore placeholders in AI output\n"
             "  scrub mcp                               Start the built-in MCP stdio server"
         ),
@@ -545,10 +720,20 @@ def _build_sanitize_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _build_doctor_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="scrub doctor",
+        description="Check the encrypted vault, broker, identity, and secure posture.",
+    )
+    parser.add_argument("--path", default=".", help="Project root to inspect (default: current directory).")
+    parser.set_defaults(func=_run_doctor)
+    return parser
+
+
 def _main(argv: list[str] | None = None) -> int:
     args_list = list(sys.argv[1:] if argv is None else argv)
 
-    if args_list and args_list[0] in {"config", "vault", "broker", "run", "sanitize"}:
+    if args_list and args_list[0] in {"config", "vault", "broker", "run", "sanitize", "doctor"}:
         sub = args_list[0]
         parsers = {
             "config": _build_config_parser,
@@ -556,6 +741,7 @@ def _main(argv: list[str] | None = None) -> int:
             "broker": _build_broker_parser,
             "run": _build_run_parser,
             "sanitize": _build_sanitize_parser,
+            "doctor": _build_doctor_parser,
         }
         args = parsers[sub]().parse_args(args_list[1:])
         return int(args.func(args))

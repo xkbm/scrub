@@ -60,6 +60,22 @@ def broker_address(root: Path | str) -> str:
     return str(base / f"broker-{digest}.sock")
 
 
+def _expected_broker_user() -> str:
+    """Return the broker identity for the current account.
+
+    The broker and the caller must normally run as the same OS user. Keeping
+    this check explicit makes an accidental cross-user configuration visible
+    in `doctor` and prevents an MCP process from silently using a broker that
+    belongs to another account.
+    """
+    return current_user_id()
+
+
+def broker_identity() -> dict[str, str]:
+    """Return non-secret identity metadata for diagnostics."""
+    return {"user_id": current_user_id(), "platform": platform_label()}
+
+
 def _runtime_env() -> dict[str, str]:
     keys = (
         "PATH",
@@ -163,21 +179,27 @@ def _profile(settings: dict[str, Any], name: str) -> dict[str, Any]:
 
 
 def _profile_public(name: str, profile: dict[str, Any]) -> dict[str, Any]:
+    """Return only non-sensitive profile metadata.
+
+    Secret entry names are intentionally omitted: even names can disclose
+    provider/account information to an agent, and the broker has no need to
+    expose them to list a profile.
+    """
     return {
         "name": name,
         "description": str(profile.get("description", "")),
         "allow_extra_args": bool(profile.get("allow_extra_args", False)),
         "timeout": float(profile.get("timeout", 300)),
-        "secret_names": [str(item) for item in profile.get("secrets", [])],
     }
 
 
 def _build_env(profile: dict[str, Any], vault: Vault) -> dict[str, str]:
+    # Profiles receive a minimal runtime environment. Ambient environment
+    # inheritance is intentionally unsupported because it can leak unrelated
+    # credentials into an approved child process.
     if profile.get("inherit_env", False):
-        secret_values = set(vault.as_mapping().values())
-        env = {key: value for key, value in os.environ.items() if value not in secret_values}
-    else:
-        env = _runtime_env()
+        raise BrokerError("inherit_env is not supported; broker profiles use a minimal environment")
+    env = _runtime_env()
     for key, value in (profile.get("env") or {}).items():
         env[str(key)] = str(value)
     for name in profile.get("secrets", []):
@@ -301,7 +323,7 @@ def handle_request(
         if not isinstance(text, str):
             return {"ok": False, "error": "text must be a string"}
         result = scrub_with_vault(text, vault, settings)
-        return {"ok": True, **result}
+        return {"ok": True, **result, "user_id": current_user_id()}
     if op == "run":
         name = request.get("profile")
         args = request.get("args", [])
@@ -310,13 +332,15 @@ def handle_request(
         if not isinstance(args, list) or not all(isinstance(item, str) for item in args):
             return {"ok": False, "error": "args must be an array of strings"}
         try:
-            return run_profile(name, args, vault, settings, workspace)
+            result = run_profile(name, args, vault, settings, workspace)
+            result["user_id"] = current_user_id()
+            return result
         except (BrokerError, VaultError) as exc:
             return {"ok": False, "error": str(exc)}
     if op == "stop":
         if stop_event is not None:
             stop_event.set()
-        return {"ok": True, "stopping": True}
+        return {"ok": True, "stopping": True, "user_id": current_user_id()}
     return {"ok": False, "error": f"Unknown broker operation: {op}"}
 
 
@@ -365,7 +389,13 @@ def serve_broker(
     address: str | None = None,
     stop_event: threading.Event | None = None,
 ) -> None:
-    """Run the broker until a stop request or Ctrl+C."""
+    """Run the broker until a stop request or Ctrl+C.
+
+    The listener accept call is deliberately isolated in a helper thread. On
+    Windows, closing a named-pipe listener does not reliably wake a thread
+    blocked in ``accept``; keeping the accept operation separate lets the
+    broker thread observe the stop event and exit promptly.
+    """
     workspace = workspace.resolve()
     stop = stop_event or threading.Event()
     addr = address or broker_address(workspace)
@@ -382,7 +412,8 @@ def serve_broker(
     print(f"[scrub] broker listening: {addr}", file=sys.stderr)
     profiles = sorted(settings.get("broker", {}).get("profiles", {}))
     print(f"[scrub] profiles: {', '.join(profiles) if profiles else '(none configured)'}", file=sys.stderr)
-    try:
+
+    def accept_loop() -> None:
         while not stop.is_set():
             try:
                 conn = listener.accept()
@@ -394,13 +425,22 @@ def serve_broker(
                 daemon=True,
             )
             thread.start()
+
+    accept_thread = threading.Thread(target=accept_loop, daemon=True)
+    accept_thread.start()
+    try:
+        while not stop.wait(0.1):
+            pass
     except KeyboardInterrupt:
         pass
     finally:
+        stop.set()
         try:
             listener.close()
         except OSError:
             pass
+        # Do not wait indefinitely on a platform-specific blocked accept.
+        accept_thread.join(timeout=1)
         if os.name != "nt":
             Path(addr).unlink(missing_ok=True)
         print("[scrub] broker stopped", file=sys.stderr)
@@ -427,6 +467,11 @@ def broker_request(address: str, request: dict[str, Any], *, timeout: float = 30
             pass
     if not isinstance(response, dict):
         raise BrokerError("Invalid broker response")
+    if response.get("user_id") and response["user_id"] != _expected_broker_user():
+        raise BrokerError(
+            "Scrub broker belongs to a different OS account; refusing to use it. "
+            "Start the broker under the same user as OpenCode."
+        )
     return response
 
 
@@ -471,7 +516,22 @@ def profiles_client(settings: dict[str, Any], workspace: Path) -> int:
     if not response.get("ok"):
         print(f"scrub error: {response.get('error', 'broker error')}", file=sys.stderr)
         return 2
-    print(json.dumps(response.get("profiles", []), indent=2, ensure_ascii=False))
+    profiles = response.get("profiles", [])
+    if not isinstance(profiles, list):
+        print("scrub error: invalid broker profiles response", file=sys.stderr)
+        return 2
+    # Print only the public fields. The broker response is not dumped
+    # wholesale so future metadata additions cannot accidentally expose
+    # secret names or other sensitive profile details to the model.
+    public_profiles = [
+        {
+            "name": str(profile.get("name", "")),
+            "description": str(profile.get("description", "")),
+        }
+        for profile in profiles
+        if isinstance(profile, dict)
+    ]
+    print(json.dumps(public_profiles, indent=2, ensure_ascii=False))
     return 0
 
 
@@ -509,6 +569,7 @@ __all__ = [
     "BROKER_AUTHKEY",
     "BrokerError",
     "broker_address",
+    "broker_identity",
     "broker_request",
     "handle_request",
     "profiles_client",

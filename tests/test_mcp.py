@@ -18,6 +18,12 @@ class TestMCPServer(unittest.TestCase):
             sample_file = Path(tmp) / "sample.env"
             sample_file.write_text("STRIPE=sk_live_" "51H8xYzAbCdEfGhIjKlMnOpQrStUvWxYz\n", encoding="utf-8")
 
+            global_config = Path(tmp) / "global.json"
+            global_config.write_text(
+                json.dumps({"security": {"allow_restore_text": True}}),
+                encoding="utf-8",
+            )
+
             requests = [
                 {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}},
                 {"jsonrpc": "2.0", "method": "notifications/initialized"},
@@ -64,7 +70,7 @@ class TestMCPServer(unittest.TestCase):
 
             with patch.dict(
                 os.environ,
-                {"SCRUB_WORKSPACE": tmp, "SCRUB_MCP_ALLOW_RESTORE_TEXT": "1"},
+                {"SCRUB_WORKSPACE": tmp, "SCRUB_CONFIG": str(global_config), "SCRUB_MCP_ALLOW_RESTORE_TEXT": "1"},
                 clear=False,
             ):
                 code = serve_stdio(stdin=stdin_buf, stdout=stdout_buf)

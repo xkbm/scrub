@@ -39,6 +39,10 @@ import { Plugin } from "@opencode/plugin"
 
 const SCRUB_ROOT: string | null = __SCRUB_ROOT__
 const SANITIZER = __SCRUB_SANITIZER__
+// For a global installation, OpenCode supplies the active project directory
+// through ctx.location. For a project installation, the embedded root is
+// already the correct workspace.
+let WORKSPACE_ROOT: string = SCRUB_ROOT ?? process.cwd()
 const POLICY = __SCRUB_POLICY__ as {
   blocked_paths: string[]
   allowed_paths: string[]
@@ -108,13 +112,13 @@ function scrubString(text: string): string {
         encoding: "utf8",
         timeout: SANITIZER === "broker" ? 30000 : 5000,
         maxBuffer: 16 * 1024 * 1024,
-        cwd: SCRUB_ROOT ?? process.cwd(),
+        cwd: WORKSPACE_ROOT,
       })
     } catch {
       // Try next runner
     }
   }
-  if (process.env.SCRUB_GUARD_FAIL_OPEN === "1" || POLICY.fail_closed === false) return text
+  if (POLICY.fail_closed === false) return text
   return "[scrub-guard] output withheld: sanitizer unavailable"
 }
 
@@ -143,17 +147,35 @@ function scrubValue(value: unknown, cache: Map<string, string>, depth = 0): unkn
 export default Plugin.define({
   id: "scrub-guard",
   async setup(ctx) {
+    // A global plugin is loaded once per OpenCode location. Use that
+    // location as the workspace so the broker address and project config
+    // always match the project currently being served.
+    WORKSPACE_ROOT = ctx.location.directory ?? ctx.location.project?.canonical ?? WORKSPACE_ROOT
+
     await ctx.tool.hook("execute.before", (event) => {
       if (event.tool.startsWith("scrub_")) return
       const input = (event.input ?? {}) as Record<string, unknown>
-      for (const key of ["filePath", "file_path", "path", "target_file", "filename", "pattern", "glob"]) {
+      for (const key of [
+        "filePath",
+        "file_path",
+        "path",
+        "target_file",
+        "filename",
+        "pattern",
+        "glob",
+        "directory",
+        "cwd",
+      ]) {
         if (isSensitivePath(input[key])) {
           throw new Error(
             `Blocked by scrub-guard: access to '${String(input[key])}' is restricted. Use scrub_file / broker profiles instead.`,
           )
         }
       }
-      if ((event.tool === "bash" || event.tool === "shell") && isSensitiveCommand(input.command)) {
+      if (
+        (event.tool === "bash" || event.tool === "shell") &&
+        (isSensitiveCommand(input.command) || isSensitiveCommand(input.script))
+      ) {
         throw new Error(
           "Blocked by scrub-guard: command accesses protected files, the vault, or raw environment secrets.",
         )
