@@ -63,6 +63,7 @@ class InitTests(unittest.TestCase):
             self.assertIn("cwd: WORKSPACE_ROOT", plugin_src)
             self.assertIn("ctx.location.directory", plugin_src)
             self.assertIn("function scrubValue", plugin_src)
+            self.assertIn("looksLikeScrubMap", plugin_src)
             self.assertIn("output withheld", plugin_src)
             self.assertNotIn('["bash", "shell", "read", "grep"]', plugin_src)
 
